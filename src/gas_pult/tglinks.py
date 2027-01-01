@@ -148,6 +148,85 @@ def _pieces(text: str, limit: int) -> list[str]:
     return out
 
 
+def _cost(s: str) -> int:
+    """Длина в HTML-сообщении: Telegram считает единицы UTF-16 (эмодзи — две), «<», «>», «&» экранируются."""
+    return len(html.escape(s, quote=False).encode("utf-16-le")) // 2
+
+
+def pieces(text: str, limit: int = LIMIT) -> list[str]:
+    """Простой текст → куски не длиннее ``limit``, без потерь: склеенные куски — тот же текст. Режем по строке, нет
+    строки — по пробелу, нет и его — по знаку."""
+    out, rest = [], str(text)
+    while _cost(rest) > limit:
+        n = used = 0
+        for ch in rest:
+            used += _cost(ch)
+            if used > limit:
+                break
+            n += 1
+        at = next((k for k in (rest.rfind("\n", 0, n) + 1, rest.rfind(" ", 0, n) + 1) if k > n // 2), max(n, 1))
+        out.append(rest[:at])
+        rest = rest[at:]
+    return [*out, rest]
+
+
+_HTML_TOKEN = re.compile(r"<(/?)([a-zA-Z][\w-]*)[^>]*>|&(?:#\d+|#x[0-9a-fA-F]+|\w+);|.", re.S)
+
+
+def split_html(text: str, limit: int = LIMIT) -> list[str]:
+    """Готовый HTML → сообщения не длиннее ``limit`` с целыми тегами: открытый тег закрывается в конце куска и
+    открывается снова в начале следующего. Режем по строке, нет строки — по пробелу, нет и его — по знаку. Видимый
+    текст не теряется (раньше длинное сообщение резалось посреди тега, и Telegram его не принимал)."""
+    size = lambda s: len(s.encode("utf-16-le")) // 2                      # noqa: E731
+    text = str(text)
+    if size(text) <= limit:
+        return [text]
+    toks = [(m.group(0), m.group(2), bool(m.group(1))) for m in _HTML_TOKEN.finditer(text)]
+    out, i, opened = [], 0, []                                             # opened — [(имя, открывающий тег)]
+    while i < len(toks):
+        head, tags, cuts = "".join(t for _, t in opened), list(opened), {}
+        used, j = size(head), i
+        while j < len(toks):
+            tok, name, close = toks[j]
+            nxt = tags
+            if name and close:
+                nxt = tags[:-1] if tags and tags[-1][0] == name else tags
+            elif name:
+                nxt = [*tags, (name, tok)]
+            if used + size(tok) + sum(len(n) + 3 for n, _ in nxt) > limit and j > i:
+                break
+            used, tags, j = used + size(tok), nxt, j + 1
+            if tok in "\n ":
+                cuts[tok] = (j, tags)
+        if j < len(toks):
+            j, tags = next((cuts[k] for k in "\n " if k in cuts and cuts[k][0] - i > (j - i) // 2), (j, tags))
+        body = "".join(t for t, _, _ in toks[i:j])
+        if any(not n and t.strip() for t, n, _ in toks[i:j]):              # одни теги и пробелы — не сообщение
+            out.append(head + body + "".join(f"</{n}>" for n, _ in reversed(tags)))
+        i, opened = j, tags
+    return out or [text[:limit]]
+
+
+def quoted(head: str, text: str, note: str = "", limit: int = LIMIT) -> list[str]:
+    """«Вот что уйдёт» → сообщения Telegram (HTML): заголовок, ВЕСЬ текст цитатой, пометка. Ничего не режется и не
+    сворачивается (владелец 30.12: «нужно иметь возможность его полностью прочитать»): не влез — следующим."""
+    def quote(s: str) -> str:
+        return f"<blockquote>{html.escape(s, quote=False)}</blockquote>"
+
+    blocks = [html.escape(p, quote=False) for p in pieces(head, limit)]
+    if text.strip():
+        blocks += [quote(p) for p in pieces(text.strip(), limit - len(quote("")))]
+    if note:
+        blocks.append(html.escape(note, quote=False))
+    out = blocks[:1]
+    for b in blocks[1:]:
+        if (len(out[-1].encode("utf-16-le")) + len(b.encode("utf-16-le"))) // 2 + 1 <= limit:
+            out[-1] += "\n" + b
+        else:
+            out.append(b)
+    return out
+
+
 def answer_html(text: str) -> str:
     """Ответ Claude (markdown как есть) → HTML для Telegram (parse_mode=HTML), одной строкой."""
     return "\n".join(_pieces(text, 10 ** 9))

@@ -15,8 +15,8 @@
 
 ```bash
 gas-pult offer example > /tmp/offer.toml          # пример с выдуманной компанией — поправить под клиента
-gas-pult offer new /tmp/offer.toml --url https://<адрес панели> --expires 2026-12-31
-gas-pult offer new --name "Имя бизнеса" --url https://<адрес панели>   # быстро: пример с другим именем
+gas-pult offer new /tmp/offer.toml --url https://<адрес панели> --expires ГГГГ-ММ-ДД
+gas-pult offer new --name "Имя бизнеса" --url https://<адрес панели>   # быстро: пример с другим именем, на 60 дней
 gas-pult offer list                                # какие есть, срок, состояние
 gas-pult offer revoke <код>                        # отозвать: страница сразу «не найдена»
 ```
@@ -34,7 +34,7 @@ gas-pult offer revoke <код>                        # отозвать: стр
 | `industry` | отрасль для демо-данных: `carwash`, `fitness`, `horeca`, `uk`, `sellers`, `services` |
 | `pains` | что болит — 1–6 строк |
 | `modules` | 1–3 id модулей из каталога (`/modules` в боте) |
-| `expires` | необязательно: последний день, когда ссылка работает (`ГГГГ-ММ-ДД`) |
+| `expires` | необязательно: последний день, когда ссылка работает (`ГГГГ-ММ-ДД`); в примере — «сегодня + 60 дней» |
 | `note` | внутренняя заметка — клиенту не показывается |
 | `[demo]` | необязательно: `points` (точки/филиалы), `point_word`, `avg_check`, `daily_revenue`, `clients`, `items` |
 

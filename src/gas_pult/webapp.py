@@ -873,10 +873,18 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.send(w, cmd)
         return {"sent": True}
 
-    def key(self, w: dict, key: str) -> list[str]:
-        if key not in {k for _, k in KEYS + PANEL_KEYS} and not re.fullmatch(r"[1-9]", key):   # цифры — пункты
-            raise ValueError("неизвестная клавиша")
-        self.tmux.keys(w["id"], key)
+    def key(self, w: dict, key: str, sig: str = "") -> list[str]:
+        """Клавиша в окно. ``sig`` — это ответ на просьбу агента (Esc — «написать своё»): жмём, только пока на экране
+        именно она (``botparts.asks.same_ask``). Буквой отвечают только Codex, и только если такой пункт есть."""
+        letter = bool(sig) and key in ("y", "a", "p")
+        if not letter and key not in {k for _, k in KEYS + PANEL_KEYS} and not re.fullmatch(r"[1-9]", key):
+            raise ValueError("неизвестная клавиша")                                            # цифры — пункты
+        with self.pult.hold(w["id"]) if sig else contextlib.nullcontext():
+            if sig:
+                ask = self.pult.same_ask(w["id"], sig)
+                if letter and {"key": key} not in [o["send"] for o in ask["options"]]:
+                    raise ValueError("неизвестная клавиша")
+            self.tmux.keys(w["id"], key)
         time.sleep(1)
         return self.tmux.screen(w["id"], 40)
 
@@ -1054,7 +1062,7 @@ self.addEventListener("notificationclick", (e) => {
   const id = e.notification.data && e.notification.data.id;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
     if (cs[0]) { cs[0].focus(); cs[0].postMessage({ open: id }); return null; }
-    return self.clients.openWindow("/");
+    return self.clients.openWindow(id && id.startsWith("draft:") ? "/?draft=" + encodeURIComponent(id.slice(6)) : "/");
   }));
 });
 // «Поделиться» (Android, share_target): форму пересылаем сами — запрос со страницы своего адреса несёт куку входа
@@ -1581,7 +1589,7 @@ def handler(panel: Panel):
             if not n and not text and key not in ("Enter", "Escape"):
                 return nothing
             try:
-                ask = humanize.parse(panel.tmux.screen(w["id"], 60))
+                ask = panel.pult.ask_full(w["id"])
                 yn = funnel.choice(ask, n=n, key=key)
             except Exception:
                 return nothing
@@ -3107,6 +3115,12 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
                 print("список моделей Gemini:", e, flush=True)
             panel.offer_demos.sweep()
             try:
+                from gas_pult import inbox as inbox_mod  # оборванные отправки, возвраты и ответы по Message-ID
+                from gas_pult import send_watch
+                send_watch.tick(running=inbox_mod.running())
+            except Exception as e:
+                print("слежение за отправкой:", e, flush=True)
+            try:
                 panel.trash_tick()                         # корзина чатов: старше 30 дней — раз в час окончательно
             except Exception as e:                         # цикл не падает из-за корзины
                 print("корзина чатов:", e, flush=True)
@@ -3143,6 +3157,16 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
             except Exception as e:
                 print("прогрев «Входящих»:", e, flush=True)
     threading.Thread(target=warm_inbox, daemon=True, name="inbox-warm-loop").start()
+
+    def digest():                                          # черновики из новых чатов и заметок — у кого включено
+        from gas_pult import digests
+        while True:
+            time.sleep(digests.EVERY)
+            try:
+                digests.tick(panel)
+            except Exception as e:
+                print("фоновый разбор:", type(e).__name__, flush=True)
+    threading.Thread(target=digest, daemon=True, name="digest-loop").start()
 
     def alive():                                           # отметка heartbeat-web и без посетителей: запрос к себе
         while True:                                        # же — сервер отвечает, значит панель жива (#438)

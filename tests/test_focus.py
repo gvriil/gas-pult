@@ -120,7 +120,8 @@ def server(monkeypatch):
     monkeypatch.setattr(p, "tmux", wins)
     monkeypatch.setattr(p, "window", lambda wid: wins.window(wid))
     monkeypatch.setattr(p, "sessions",
-                        lambda pool=None, who=None: [{"id": w["id"], "name": w["name"]} for w in wins.windows()])
+                        lambda pool=None, who=None, only=None: [{"id": w["id"], "name": w["name"]}
+                                                                for w in wins.windows()])
     sent, closed, tg = [], [], []
     monkeypatch.setattr(p, "send", lambda w, text, mid="": sent.append((w["id"], text)) or False)
     monkeypatch.setattr(p, "check", lambda profile, uid: None)
@@ -451,7 +452,7 @@ def proj_server(s, monkeypatch):
     monkeypatch.setattr(p, "project_data", lambda wins=None: data)
     of = {"/srv/shop": "p-shop", "/srv/other": "p-other"}
     monkeypatch.setattr(p, "project_of", lambda d, w: of.get(w.get("path"), ""))
-    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None: [
+    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None, only=None: [
         {"id": w["id"], "name": w["name"], "project": of.get(w["path"], "")} for w in wins.windows()])
     made = []
 

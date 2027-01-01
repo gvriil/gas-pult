@@ -74,19 +74,21 @@ planning»), отправка ответов (`submit`: «Ready to submit your a
 to X?»), создание (`create`: «Do you want to create X?»), перезапись (`overwrite`), страница в интернете (`fetch`:
 «Fetch», «Do you want to allow Claude to fetch this content?»), поиск (`search`: «Web Search»), сервис MCP (`mcp`:
 «Tool use», «(MCP)»), команда (`bash`: «Bash command»), чтение вне папки (`read`), рабочая тетрадь (`notebook`),
-общее «Do you want to proceed?» (`proceed`), вопрос агента AskUserQuestion (`question`: шапка «☐ …» или служебные
-пункты), «Press Enter to continue» (`continue`) и неизвестное (`unknown`).
+общее «Do you want to proceed?» (`proceed`), вопрос агента AskUserQuestion (`question`: шапка «☐ …» или «Ask · …»
+(Claude Code 2.1.358), служебные пункты), «Press Enter to continue» (`continue`) и неизвестное (`unknown`).
 
 **Пункты (27):** «Yes», «Yes, proceed», «Yes, I trust this folder», «Yes, and don't ask again (this session / for …)»,
 «Yes, and always allow …», «Yes, allow all edits during this session», «Yes, allow reading from …», «Yes, and bypass
 permissions», «Yes, and auto-accept edits», «Yes, manually approve edits», «No, keep planning», «Type here to tell
 Claude what to change», «No, and tell Claude what to do differently (esc)», «No, exit», «No», служебные пункты вопроса
-агента «Submit», «Cancel», «Type something», «Other», «Chat about this»; общие «Да (расширенное разрешение)» для
+агента «Submit», «Next», «Cancel», «Type something», «Other», «Chat about this»; общие «Да (расширенное разрешение)» для
 незнакомого «Yes, …», «Нет» для незнакомого «No, …», «Разрешить», «Не разрешать», «Показать подробности»,
 «Продолжить». Второй уровень (`level: 2`) — все «не спрашивать», «разрешить все», «без вопросов», «авто-правки».
 
 **Вопрос агента (AskUserQuestion):** вопрос и варианты пишет сама модель (обычно уже на языке человека) — их не
-трогаем; переводим только служебные пункты. «Type something», «Other», «Chat about this», «Type here to tell Claude…»
+трогаем; переводим только служебные пункты. Пояснение варианта — `note_*`; у вопроса с несколькими ответами `on` —
+отметка «[✔]», `rev` — все отметки подряд (вопрос тот же, карточку надо перерисовать); у `submit` ответы человека — в `said`.
+«Type something», «Other», «Chat about this», «Type here to tell Claude…»
 — Esc и курсор в поле ввода: пока вопрос на экране, пульт текст не вставляет, поэтому ответ своими словами — обычным
 сообщением после закрытия вопроса.
 

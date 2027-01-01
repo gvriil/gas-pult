@@ -56,6 +56,7 @@ _SMTP = {"imap.yandex.ru": "smtp.yandex.ru", "imap.yandex.com": "smtp.yandex.com
 ROLES = {"\\inbox": "входящие", "\\sent": "отправленные", "\\drafts": "черновики", "\\junk": "спам",
          "\\trash": "корзина", "\\archive": "архив", "\\all": "вся почта", "\\flagged": "помеченные",
          "\\templates": "шаблоны"}                     # \Templates — не RFC 6154, отдаёт Яндекс (проверено 17.11)
+_SENT_NAMES = ("Sent", "Отправленные", "Sent Items", "[Gmail]/Sent Mail", "[Gmail]/Отправленные")
 _DRAFT_NAMES = ("Drafts", "Черновики", "[Gmail]/Drafts", "[Gmail]/Черновики", "Draft")
 
 
@@ -404,11 +405,13 @@ def get_message(a: dict):
 
 
 # ---------- запись: черновик → «Да» человека → apply ----------
-def _addrs(v) -> list[str]:
+def _addrs(v, field: str = "to", need: bool = True) -> list[str]:
     items = v if isinstance(v, list) else re.split(r"[,;]", str(v or ""))
     out = [str(x).strip() for x in items if str(x).strip()]
+    if not out and not need:
+        return []
     if not out:
-        raise _core.ToolError("укажите адресата: to")
+        raise _core.ToolError(f"укажите адресата: {field}")
     if len(out) > MAX_RCPT:
         raise _core.ToolError(f"не больше {MAX_RCPT} адресатов — это не рассылка")
     bad = [x for x in out if not _ADDR.match(email.utils.parseaddr(x)[1] or "-") or "\n" in x or "\r" in x]
@@ -426,6 +429,12 @@ def _letter(a: dict, action: str) -> dict:
     if len(text) > MAX_BODY:
         raise _core.ToolError(f"текст длиннее {MAX_BODY} знаков")
     p = {"box": name, "from": cfg["user"], "to": _addrs(a.get("to")), "subject": subject, "body": text}
+    for f in ("cc", "bcc"):                            # копия — видна получателям; скрытая — только в конверте RCPT TO
+        if (got := _addrs(a.get(f), f, need=False)):
+            p[f] = got
+    allr = [email.utils.parseaddr(x)[1].lower() for k in ("to", "cc", "bcc") for x in p.get(k, [])]
+    if len(allr) > MAX_RCPT:
+        raise _core.ToolError(f"не больше {MAX_RCPT} адресатов в to+cc+bcc — это не рассылка")
     if a.get("reply_to_uid"):                          # ответ в ту же цепочку: читаем заголовки исходного письма
         orig = get_message({"box": name, "folder": a.get("folder") or "INBOX", "uid": a["reply_to_uid"],
                             "max_chars": 200})
@@ -438,7 +447,9 @@ def _letter(a: dict, action: str) -> dict:
     if not p["subject"]:
         raise _core.ToolError("укажите тему: subject")
     what = "положить черновик в «Черновики» ящика" if action == "draft" else "ОТПРАВИТЬ письмо"
-    summary = (f"{what} «{name}»: кому {', '.join(p['to'])}; тема «{p['subject']}»; "
+    copies = (f"; копия: {', '.join(p['cc'])}" if p.get("cc") else "") + \
+             (f"; СКРЫТАЯ копия (получатели её не видят): {', '.join(p['bcc'])}" if p.get("bcc") else "")
+    summary = (f"{what} «{name}»: кому {', '.join(p['to'])}{copies}; тема «{p['subject']}»; "
                f"текст ({len(text)} зн.): {text[:300]}{'…' if len(text) > 300 else ''}")
     return _core.propose(SVC, action, p, summary)
 
@@ -454,6 +465,8 @@ def propose_send(a: dict):
 def _build(p: dict) -> EmailMessage:
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = p["from"], ", ".join(p["to"]), p["subject"]
+    if p.get("cc"):
+        msg["Cc"] = ", ".join(p["cc"])                 # Bcc в заголовки не попадает никогда: он только в конверте
     msg["Date"] = email.utils.formatdate(localtime=True)
     msg["Message-ID"] = email.utils.make_msgid(domain=p["from"].rsplit("@", 1)[-1])
     if p.get("in_reply_to"):
@@ -472,7 +485,17 @@ def _drafts_folder(m) -> str:
 
 
 def apply(a: dict):
-    rec = _core.take_confirmed(SVC, str(a.get("id", "")))
+    return _apply(a)
+
+
+def apply_by_panel(pid: str):
+    """Выполнение кодом панели после «Да» человека. Флаг ``GAS_MAIL_WRITE`` — выключатель записи для АГЕНТА; здесь
+    исполнитель — сама панель, а «Да» проверяется так же (отпечаток, одноразово), поэтому флаг не требуется."""
+    return _apply({"id": pid}, need_flag=False)
+
+
+def _apply(a: dict, need_flag: bool = True):
+    rec = _core.take_confirmed(SVC, str(a.get("id", "")), need_flag=need_flag)
     p = rec["params"]
     msg = _build(p)
     if rec["action"] == "draft":
@@ -482,17 +505,40 @@ def apply(a: dict):
                           msg.as_bytes(policy=email.policy.SMTP)), "черновик не сохранился")
         return {"done": rec["summary"], "folder": utf7_decode(folder)}
     if rec["action"] == "send":
-        _send(p["box"], msg)
-        return {"done": rec["summary"], "message_id": msg["Message-ID"],
-                "note": "копию в «Отправленных» сервер кладёт сам (Яндекс, Gmail) — проверить в ящике"}
+        pid = str(a.get("id", ""))
+        sent = _send(p["box"], msg, lambda name, **kw: _core.stage(SVC, pid, name, box=p["box"], **kw),
+                     _envelope(p))
+        copy = _save_sent(p["box"], msg)
+        return {"done": rec["summary"], "status": "принято сервером отправки", "message_id": msg["Message-ID"],
+                "smtp_reply": sent, "recipients": p["to"], "cc": p.get("cc", []), "bcc": p.get("bcc", []),
+                "box": p["box"], "from": p["from"], "sent_copy": copy,
+                "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "note": "«принято сервером» — это ответ SMTP, не доставка: доставка не подтверждена, пока нет ответа "
+                        "или письма у получателя. Копия в «Отправленных» — по строке sent_copy"}
     raise _core.ToolError("неизвестное действие черновика")
 
 
-def _send(box: str, msg: EmailMessage) -> None:
+def _envelope(p: dict) -> list[str]:
+    """Адреса конверта (RCPT TO): to + cc + bcc, без повторов. Скрытая копия — только здесь."""
+    seen, out = set(), []
+    for k in ("to", "cc", "bcc"):
+        for x in p.get(k, []):
+            a = email.utils.parseaddr(x)[1]
+            if a.lower() not in seen:
+                seen.add(a.lower())
+                out.append(a)
+    return out
+
+
+def _send(box: str, msg: EmailMessage, mark=None, rcpts: list[str] | None = None) -> str:
+    """Отправить письмо и вернуть ответ сервера на DATA (номер очереди). Любой отклонённый адресат — отказ ДО DATA
+    (письмо не уходит никому, не «частично»). Обрыв после DATA — итог неизвестен: об этом прямо в ошибке."""
     import smtplib
 
     name, cfg = _box(box)
     host, port = cfg["smtp_host"], int(cfg.get("smtp_port") or 465)
+    rcpts = rcpts or [email.utils.parseaddr(x)[1] for x in msg.get_all("To", [])[0].split(",")]
+    sent_data = False
     try:
         if cfg["tls"] and port != 587 and cfg.get("smtp_security") != "starttls":
             s = _core.guarded(smtplib.SMTP_SSL)(host, port, timeout=TIMEOUT, context=ssl.create_default_context(),
@@ -503,11 +549,66 @@ def _send(box: str, msg: EmailMessage) -> None:
             if cfg["tls"] and not isinstance(s, smtplib.SMTP_SSL):      # порт 587 (iCloud, Outlook): STARTTLS
                 s.starttls(context=ssl.create_default_context())
             s.login(cfg["user"], cfg["app_password"])
-            s.send_message(msg)
+            code, resp = s.mail(cfg["user"])
+            if code != 250:
+                raise _core.ToolError(f"ящик «{name}»: сервер не принял отправителя: "
+                                      f"{code} {resp.decode('utf-8', 'replace')[:160]}")
+            bad = {}
+            for r in rcpts:
+                code, resp = s.rcpt(r)
+                if code not in (250, 251):
+                    bad[r] = f"{code} {resp.decode('utf-8', 'replace')[:120]}"
+            if bad:
+                s.rset()
+                raise _core.ToolError(f"ящик «{name}»: сервер отклонил адресатов, письмо НЕ отправлено никому: "
+                                      + "; ".join(f"{k} — {v}" for k, v in bad.items()))
+            sent_data = True
+            raw = msg.as_bytes(policy=email.policy.SMTP)
+            if mark:                                       # с этой отметки «ушло ли» без ответа сервера неизвестно
+                mark("data_started", message_id=str(msg["Message-ID"]), raw=base64.b64encode(raw).decode(),
+                     recipients=rcpts)
+            code, resp = s.data(raw)
+            if code != 250:
+                raise _core.ToolError(f"ящик «{name}»: сервер не принял письмо: {code} "
+                                      f"{resp.decode('utf-8', 'replace')[:160]}")
+            reply = f"{code} {resp.decode('utf-8', 'replace').strip()[:160]}"
+            if mark:
+                mark("accepted", smtp_reply=reply)
+            return reply
     except smtplib.SMTPAuthenticationError as e:
         raise _core.ToolError(f"ящик «{name}»: SMTP не принял пароль приложения ({_err(e, cfg)})") from None
     except (smtplib.SMTPException, OSError) as e:
+        if sent_data:
+            raise _core.ToolError(f"ящик «{name}»: ответ сервера после передачи письма не получен "
+                                  f"({_err(e, cfg)}). Ушло ли письмо — НЕИЗВЕСТНО: не отправлять повторно, "
+                                  "сначала проверить «Отправленные» и получателя") from None
         raise _core.ToolError(f"ящик «{name}»: письмо не ушло: {_err(e, cfg)}") from None
+
+
+def _save_sent(box: str, msg: EmailMessage) -> str:
+    return save_copy(box, str(msg["Message-ID"]), msg.as_bytes(policy=email.policy.SMTP))
+
+
+def save_copy(box: str, mid: str, raw: bytes) -> str:
+    """Копия в «Отправленных» (Яндекс при отправке по SMTP её не кладёт): ищем по Message-ID, нет — IMAP APPEND.
+    Сбой копии письмо уже не отменяет — он виден в ответе строкой, не молчанием."""
+    try:
+        with _imap(box) as (m, _, _cfg):
+            fl = _folders(m)
+            hit = next((f for f in fl if f["role"] == "отправленные"), None) \
+                or next((f for f in fl if f["name"] in _SENT_NAMES), None)
+            if not hit:
+                return "не сохранена: в ящике не нашлась папка «Отправленные»"
+            typ, _d = m.select(_q(hit["_raw"]), readonly=True)
+            if typ == "OK":
+                typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", _q(mid))
+                if typ == "OK" and data and data[0].split():
+                    return "уже есть (сервер положил сам)"
+            _ok(*m.append(_q(hit["_raw"]), "(\\Seen)", imaplib.Time2Internaldate(time.time()), raw),
+                "копия не сохранилась")
+            return "добавлена в «" + hit["name"] + "»"
+    except _core.ToolError as e:
+        return f"не сохранена: {e}"
 
 
 # ---------- MCP ----------
@@ -517,6 +618,9 @@ _LETTER = {"type": "object", "properties": {
     **_BOXP, "to": {"type": "array", "items": {"type": "string"}, "description": f"адресаты, до {MAX_RCPT}"},
     "subject": {"type": "string", "description": "тема; при ответе можно не указывать — «Re: …»"},
     "body": {"type": "string", "description": "текст письма (обычный текст)"},
+    "cc": {"type": "array", "items": {"type": "string"}, "description": "копия: получатели её видят"},
+    "bcc": {"type": "array", "items": {"type": "string"},
+            "description": "скрытая копия: только в конверте, в письме у получателей её нет"},
     "reply_to_uid": {"type": "string", "description": "uid письма, на которое отвечаем (та же цепочка)"},
     **_FOLDER}, "required": ["to", "body"]}
 

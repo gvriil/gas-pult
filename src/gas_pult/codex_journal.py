@@ -9,12 +9,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import threading
 from pathlib import Path
 
+from gas_pult import jsonl
 from gas_pult.transcripts import is_note, shown
 
 _lock = threading.Lock()
@@ -79,17 +81,8 @@ def current(path: str, base: Path | None = None, sid: str = "") -> Path | None:
 
 
 def _rows(f: Path):
-    try:
-        with f.open(encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(e, dict):
-                    yield e
-    except OSError:
-        return
+    with contextlib.suppress(OSError):
+        yield from jsonl.entries(f)
 
 
 def _text(content) -> str:

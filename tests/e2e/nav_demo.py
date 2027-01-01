@@ -76,6 +76,8 @@ def one(br, base: str, sep: str, w: int, h: int, mob: bool, th: str, shots, errs
 
     def menu(r):                                   # компьютер — «⋯» при наведении, телефон — долгое нажатие
         if not mob:
+            r.scroll_into_view_if_needed()         # список в боковой панели короче экрана: сначала подвинуть, потом «⋯»
+            pg.wait_for_timeout(200)
             r.hover()
             r.locator("[data-nmore]").click()
             return

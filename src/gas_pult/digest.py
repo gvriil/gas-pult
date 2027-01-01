@@ -22,6 +22,7 @@ STALE_DAYS = 2
 LATER = 20 * 3600                       # «позже» — до следующей утренней сводки
 GONE = 30 * 86400                       # «закрыть» — убрать на месяц
 WAIT = re.compile(r"[Жж]д(?:ут|ёт|ет)\s+«да»")
+TEXT_MAX = 8000                         # знаков одного пункта: дальше — честная пометка, а не молчаливая обрезка
 QUERY = ("query($q:String!){search(query:$q,type:ISSUE,first:50){nodes{... on PullRequest{number title url createdAt "
          "repository{nameWithOwner} mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}")
 
@@ -52,7 +53,9 @@ def prs(owner: str, now: float) -> list[dict]:
 
 
 def handoffs(roots: list[Path]) -> list[dict]:
-    """Строки «Ждут «да»» в HANDOFF.md штабов — с подпунктами под ними (до трёх)."""
+    """Строки «Ждут «да»» в HANDOFF.md штабов — целиком, со всеми подпунктами под ними: на пункт отвечают «Да»,
+    значит человек должен видеть его весь (владелец 30.12). Ключ — по прежнему короткому виду (три подпункта, 300
+    знаков): «закрыть» и «позже», нажатые раньше, остаются в силе."""
     out, seen = [], set()
     for root in roots:
         for d in sorted(root.iterdir()) if root.is_dir() else []:
@@ -65,14 +68,17 @@ def handoffs(roots: list[Path]) -> list[dict]:
                     continue
                 pad = len(line) - len(line.lstrip())
                 sub = []
-                for nxt in lines[i + 1:i + 4]:
+                for nxt in lines[i + 1:]:
                     if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= pad:
                         break
                     sub.append(nxt.strip().lstrip("-* ").strip())
-                text = " ".join([line.strip().lstrip("-* ").strip(), *sub])[:300]
-                if (d.name, text) not in seen:
-                    seen.add((d.name, text))
-                    out.append({"kind": "yes", "key": key("yes", d.name, text), "project": d.name, "path": str(d),
+                head = line.strip().lstrip("-* ").strip()
+                short, text = " ".join([head, *sub[:3]])[:300], " ".join([head, *sub])
+                if len(text) > TEXT_MAX:
+                    text = text[:TEXT_MAX].rstrip() + "… (показано не всё — целиком в HANDOFF.md)"
+                if (d.name, short) not in seen:
+                    seen.add((d.name, short))
+                    out.append({"kind": "yes", "key": key("yes", d.name, short), "project": d.name, "path": str(d),
                                 "text": text})
     return out
 
@@ -127,20 +133,27 @@ def cut(text: str, n: int) -> str:
     return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
+def question(x: dict) -> str:
+    """Подтверждение перед «Да»: вопрос — первой строкой, под ним весь пункт (в окне панели — с прокруткой)."""
+    if x["kind"] == "pr":
+        return f"Слить {x['repo']}#{x['n']} «{x['title']}»?"
+    return f"Передать «да» в окно «{x['project']}»?\n{x['text']}"
+
+
 def render(items: list[dict]) -> tuple[str, dict]:
-    """Текст сводки и кнопки: строка на пункт — «да» · «закрыть» · «позже»."""
+    """Текст сводки и кнопки: пункт целиком, под сводкой — «да» · «закрыть» · «позже» по номеру пункта."""
     lines, rows = ["☀️ Ждёт вашего решения:"], []
     for i, x in enumerate(items, 1):
         if x["kind"] == "pr":
             why = "CI красный" if x["ci"] in ("FAILURE", "ERROR") else f"открыт {x['age']} дн."
-            lines.append(f"{i}. PR {x['repo']}#{x['n']} — {cut(x['title'], 70)} ({why})")
+            lines.append(f"{i}. PR {x['repo']}#{x['n']} — {x['title']} ({why})")
             yes = (f"{i} ✅ слить", f"dg:y:{x['key']}") if x["ok"] else None
             first = yes or {"text": f"{i} 🔗 открыть", "url": x["url"]}
         elif x["kind"] == "win":
             lines.append(f"{i}. Окно «{x['name']}» — Claude ждёт ответа")
             first = (f"{i} 📺 экран", f"dg:y:{x['key']}")
         else:
-            lines.append(f"{i}. {x['project']}: {cut(x['text'], 160)}")
+            lines.append(f"{i}. {x['project']}: {x['text']}")
             first = (f"{i} ✅ да", f"dg:y:{x['key']}")
         rows.append([first, (f"{i} ✖️ закрыть", f"dg:c:{x['key']}"), (f"{i} ⏰ позже", f"dg:l:{x['key']}")])
     kbd = {"inline_keyboard": [[b if isinstance(b, dict) else {"text": b[0], "callback_data": b[1]} for b in r]

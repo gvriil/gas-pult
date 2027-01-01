@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | Telegram | свой аккаунт, MTProto (Telethon): номер → код (→ облачный пароль). Ключи приложения — один раз на сервере | 3 | Telethon 1.45.0 | имитация (проверка с телефона — в «Ждут вас») |
 | WhatsApp (личный) | связанное устройство (Baileys): **на этом телефоне — код из 8 знаков** (`POST /api/messengers/pair`), с компьютера — QR | 2–3 | Node 20+, Baileys | имитация |
-| Signal | связанное устройство (signal-cli): **ссылка «Открыть в Signal»** на этом телефоне или QR | 2 | signal-cli 0.14.10 | имитация |
+| Signal | связанное устройство (signal-cli): **ссылка «Открыть в Signal»** на этом телефоне или QR | 2 | signal-cli 0.14.11 | имитация |
 | VK (сообщество) | официальный API: ключ сообщества с правом «Сообщения» + Bots Long Poll ([сообщения сообществ](https://dev.vk.com/ru/api/community-messages/getting-started), [Long Poll](https://dev.vk.com/ru/api/bots-long-poll/getting-started)); ключ вставляется один раз | 2 (ключ → подтвердить) | — | имитация (нужен ключ сообщества владельца) |
 | VK (личный аккаунт) | **недоступно**: право `messages` для ключа пользователя «для новых приложений не выдаётся» ([права доступа](https://dev.vk.com/ru/reference/access-rights)); альтернатива — сообщество | — | — | заблокировано платформой |
 | MAX (бот) | официальный Bot API (`platform-api.max.ru`, токен в `Authorization`, события — Long Polling; [документация](https://dev.max.ru/docs-api)); платформа — для юрлиц, ИП и самозанятых, резидентов РФ | 2 (токен → подтвердить) | — | имитация (нужен токен бота владельца) |
@@ -90,13 +90,13 @@ Node ограничен `--max-old-space-size=160`), **MAX ≈ 90 МБ** (оди
   ~/.local/share/gas-pult/messengers/telegram/venv/bin/pip install telethon==1.45.0`.
   Уже есть Python с Telethon — укажите его: `GAS_MSG_TELETHON_PY=/путь/к/python` в окружении панели.
 - **Signal:** `mkdir -p ~/.local/share/gas-pult/messengers/signal/bin && curl -fsSL
-  https://github.com/AsamK/signal-cli/releases/download/v0.14.10/signal-cli-0.14.10-Linux-native.tar.gz | tar xz -C
+  https://github.com/AsamK/signal-cli/releases/download/v0.14.11/signal-cli-0.14.11-Linux-native.tar.gz | tar xz -C
   ~/.local/share/gas-pult/messengers/signal/bin` (native-сборка: Java не нужна, ~390 МБ на диске). Обновлять раз в
   ~3 месяца: устаревший клиент Signal перестаёт работать. Свой signal-cli — `GAS_MSG_SIGNAL_CLI`.
-- **WhatsApp:** Node 20+ (`GAS_MSG_NODE` — свой путь), затем
-  `mkdir -p ~/.local/share/gas-pult/messengers/whatsapp/node && cd ~/.local/share/gas-pult/messengers/whatsapp/node &&
-  echo '{"private":true,"type":"module"}' > package.json && npm install --no-audit --no-fund --omit=dev
-  --ignore-scripts @whiskeysockets/baileys@7.0.0-rc14` (~50 МБ, 70 пакетов). В репозиторий ничего не ставится.
+- **WhatsApp:** Node 20+ (`GAS_MSG_NODE` — свой путь); пакеты моста пульт ставит сам в
+  `~/.local/share/gas-pult/messengers/whatsapp/node` — точно по `src/gas_pult/messengers/wa_node/package-lock.json`
+  (`npm ci`, 47 пакетов, 33 МБ). Замок в репозитории изменился — мост обновит пакеты при следующем запуске: новая папка
+  собирается рядом и встаёт на место целиком, прежняя остаётся в `node.prev`; нет сети — работает прежняя.
   Почему Baileys, а не whatsmeow: на сервере есть Node, нет Go; Baileys ставится одной командой без сборки.
 
 ## Что проверено на устройствах (#987, статус на 26.12.2026)

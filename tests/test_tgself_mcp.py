@@ -105,6 +105,7 @@ class Stub:
 
     async def send_message(self, ref, text, reply_to=None, **_):
         self._log(json.dumps({"chat": str(ref), "text": text}))
+        return type("Sent", (), {"id": 4242})()
 '''.replace("__PHONE__", PHONE)
 
 

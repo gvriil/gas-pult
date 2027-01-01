@@ -17,6 +17,7 @@ import re
 import threading
 from pathlib import Path
 
+from gas_pult import jsonl
 from gas_pult.focus import guest_unmark
 
 ROOT = Path(os.environ.get("PI_CODING_AGENT_SESSION_DIR") or Path.home() / ".pi" / "agent" / "sessions")
@@ -53,14 +54,9 @@ def text_of(content) -> str:
 
 
 def _rows(f: Path):
-    with open(f, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(e, dict) and e.get("type") == "message" and isinstance(e.get("message"), dict):
-                yield e
+    for e in jsonl.entries(f, b'"message"'):
+        if e.get("type") == "message" and isinstance(e.get("message"), dict):
+            yield e
 
 
 _cache: dict[str, tuple[tuple, list[dict], str]] = {}

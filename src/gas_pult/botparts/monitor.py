@@ -41,6 +41,7 @@ from gas_pult import (
     space_remind,
     teammsg,
     tenants,
+    tglinks,
     transcripts,
     usage,
 )
@@ -60,9 +61,9 @@ def dialog_hash(scr: str) -> str:
 
 
 
-def ask_title(scr: str) -> str:
+def ask_title(scr: str, who: str = "Claude") -> str:
     """Первая строка сообщения о вопросе: вопрос агента словами (владелец 24.11: «варианты видно, а вопроса не видно»),
-    иначе — «Claude ждёт выбора:»."""
+    иначе — «Claude ждёт выбора:»; ``who`` — чьё это окно."""
     if codex_journal.screen_kind(scr) == "approval":   # Codex: разрешить команду или правку (GAS-79)
         return "❓ Codex просит разрешения — выберите пункт (⏎ — да, Esc — нет):"
     try:
@@ -71,21 +72,37 @@ def ask_title(scr: str) -> str:
         a = None
     if a and a.get("kind") == "question" and a.get("title_ru"):
         return "❓ " + (f"{a['header']}: " if a.get("header") else "") + a["title_ru"]
-    return "Claude ждёт выбора:"
+    return f"{who} ждёт выбора:"
+
 
 class MonitorPart:
     """Монитор, лимиты, автоархив, расход, сводки, брифинг, предохранитель, автотест (примесь к ``Pult``)."""
 
     def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
-        """Открытое меню/вопрос = одно сообщение каждому владельцу; изменилось — правим его, без новых уведомлений."""
-        agy = self.agy_ask(scr.splitlines()) if not ask and harness.of(w).name == "antigravity" else None
-        h = ask["signature"] if ask else agy["sig"] if agy else dialog_hash(scr)
-        ep, now = shown.get(w["id"]), time.time()
+        """Просьба агента — карточкой, словами и целиком (``AsksPart.show_ask``). Остальное: меню = одно сообщение
+        каждому владельцу; изменилось — правим его, без новых уведомлений. ``ask`` — запрос Codex: если команда видна
+        вся и понята однозначно, хватает экрана; правка и всё остальное — тоже целиком, из журнала."""
+        ep = shown.get(w["id"])
+        try:
+            own = None if ask and ask["kind"] != "edits" and not ask["uncertain"] else self.card_ask(w)
+        except Exception as e:                          # не прочиталась — уведомление всё равно нужно: снимок экрана
+            print("ask:", type(e).__name__, flush=True)
+            if ep and "sig" in ep:
+                return                                  # карточка этой просьбы уже у человека
+            own = None
+        if own:
+            return self.show_ask(w, own, shown)
+        if ep and "sig" in ep:
+            ep = None                                   # под карточкой прошлой просьбы меню не рисуем — новое сообщение
+        h = ask["signature"] if ask else dialog_hash(scr)
+        now = time.time()
         if ep and (ep["hash"] == h or now - ep["t"] < 4):
             return
-        text, kw = (self.codex_card(w, ask) if ask else self.agy_card(w, agy) if agy else
-                    self.screen_msg(w, ask_title(scr)))
+        agent = harness.of(w)
+        who = "Claude" if agent.name == harness.DEFAULT else agent.title
+        text, kw = self.codex_card(w, ask) if ask else self.screen_msg(w, ask_title(scr, who))
         msgs = ep["msgs"] if ep else {}
+        whole = len(tglinks.split_html(text) if kw.get("parse_mode") == "HTML" else tglinks.pieces(text)) == 1
         for chat in self.cfg.owners:
             ch = self.channels(chat, "dialog")
             if "push" in ch and not ep:                          # новый вопрос — и на телефон
@@ -93,9 +110,9 @@ class MonitorPart:
             if "telegram" not in ch:
                 continue
             try:
-                if chat in msgs:
+                if chat in msgs and whole:               # длиннее одного сообщения — новыми, а не обрезком
                     try:
-                        self.api("editMessageText", chat_id=chat, message_id=msgs[chat], text=text[:4000], **kw)
+                        self.api("editMessageText", chat_id=chat, message_id=msgs[chat], text=text, **kw)
                         continue
                     except TelegramError as e:
                         if "not modified" in e.description:
@@ -106,33 +123,20 @@ class MonitorPart:
         shown[w["id"]] = {"msgs": msgs, "hash": h, "t": now}
 
     def codex_card(self, w: dict, ask: dict) -> tuple[str, dict]:
+        """Просьба Codex — словами и целиком: команду, причину и доступ не сокращаем, на них отвечают «Да»."""
         cmd = codex_approve.public_text(ask["command"])
-        cmd = cmd if len(cmd) <= 300 else cmd[:299] + "…"
-        reason = codex_approve.public_text(ask["reason"])[:250] or "Codex не указал причину."
+        reason = codex_approve.public_text(ask["reason"]) or "Codex не указал причину."
         title = html.escape(self.label(w)[:100], quote=False)
         text = (f"❓ {title}: Codex просит разрешения\n"
                 f"Хочет выполнить: <code>{html.escape(cmd, quote=False)}</code>\n"
                 f"Зачем: {html.escape(reason, quote=False)}")
-        if permission := codex_approve.public_text(ask["permission"])[:100]:
+        if permission := codex_approve.public_text(ask["permission"]):
             text += f"\nДополнительный доступ: {html.escape(permission, quote=False)}"
         buttons = [("✅ Да", "y")]
         if "p" in ask["answers"]:
             buttons.append(("✅ Всегда", "p"))
         buttons.append(("⛔ Нет", "Escape"))
         row = [(label, f"key:{w['id']}|{key}|{ask['signature']}") for label, key in buttons]
-        return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
-
-    def agy_card(self, w: dict, ask: dict) -> tuple[str, dict]:
-        """Просьба Antigravity (и его субагента) — словами, без экрана терминала: что хочет сделать, «Да» и «Нет»."""
-        what = codex_approve.public_text(ask.get("target") or "")
-        what = what if len(what) <= 300 else what[:299] + "…"
-        title = html.escape(self.label(w)[:100], quote=False)
-        who = "помощник Antigravity" if ask.get("sub") else "Antigravity"
-        text = f"❓ {title}: {who} просит разрешения\n{html.escape(ask['title_ru'], quote=False)}"
-        if what:
-            text += f":\n<code>{html.escape(what, quote=False)}</code>"
-        row = [(("✅ " if o["key"] == "yes" else "⛔ ") + o["label_ru"], f"key:{w['id']}|{o['send']['n']}|{ask['sig']}")
-               for o in ask["options"] if o["key"] in ("yes", "no") and o["send"].get("n")]
         return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
 
     def codex_owner_window(self, w: dict) -> bool:
@@ -184,6 +188,8 @@ class MonitorPart:
             self.person_notify(w, "dialog", "Нужен ваш ответ в чате")
 
     def watch_dialog(self, w: dict, scr: str, shown: dict, quiet: bool):
+        if harness.of(w).name == "antigravity" and humanize.agy_typing(scr) is not None:
+            return                                    # человек пишет свой ответ: каждый знак — не новый вопрос
         codex = harness.of(w).name == "codex" and codex_journal.screen_kind(scr) == "approval"
         wid = w["id"]
         self.person_dialog(w, scr, codex or harness.of(w).waiting(scr))
@@ -292,7 +298,9 @@ class MonitorPart:
 
     DRAFT_SVC: ClassVar[dict[str, str]] = {
         "whatsapp": "WhatsApp", "notion": "Notion", "mail": "Почта", "tgself": "Telegram", "telegram": "Telegram",
-        "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "vk": "VK"}
+        "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "maxweb": "MAX", "vk": "VK",
+        "tgbiz": "Telegram для бизнеса", "moysklad": "МойСклад", "bitrix24": "Битрикс24", "amocrm": "amoCRM",
+        "wildberries": "Wildberries", "ozon": "Ozon", "cdek": "СДЭК", "docs": "Документы"}
 
     def drafts_notify_safe(self):
         """Сбой уведомления о черновиках не должен останавливать остальной цикл монитора (как agent_watch_tick)."""
@@ -303,7 +311,9 @@ class MonitorPart:
 
     def drafts_notify_tick(self):
         """Черновик коннектора ждёт «Да» владельца — сообщение в его каналы со ссылкой в панель (владелец 20.12:
-        черновик WhatsApp ждал, а карточку никто не видел). Раз в 20 с; про каждый — один раз (след в данных)."""
+        черновик WhatsApp ждал, а карточку никто не видел). Раз в 20 с; про каждый — один раз (след в данных).
+        Кому и весь текст — целиком (владелец 30.12: «нужно иметь возможность его полностью прочитать»), кнопка — сразу
+        на этот черновик. Не дошло из-за паузы Telegram или связи — повторим в следующий проход."""
         now = time.time()
         if now - getattr(self, "_dn_at", 0) < 20:
             return
@@ -323,14 +333,20 @@ class MonitorPart:
         if not new:
             return
         panel = self.panel_url()
-        for x in new[:5]:
-            what = " ".join(str(x.get("summary") or x.get("action") or "").split())[:200]
+        for x in new[:5]:                               # остальные — в следующий проход, а не молча мимо
+            key, full = f"{x['svc']}:{x['id']}", str(x.get("text") or "")
+            what = " ".join(str(x.get("head") or x.get("summary") or x.get("action") or "").split())
             text = f"✋ Ждёт вашего «Да»: {self.DRAFT_SVC.get(x['svc'], x['svc'])} — {what}"
-            btn = {"text": "📱 Открыть и нажать «Да»", "web_app": {"url": panel}}
+            if x.get("to_id") and x["to_id"] not in what:
+                text += f"\nКому (id): {x['to_id']}"
+            note = (f"Показано начало: весь текст длиннее {len(full)} знаков, поэтому «Да» закрыто. Попросите агента "
+                    "сократить или разбить." if x.get("text_cut") else "")
+            url = f"{panel}{'&' if '?' in panel else '?'}draft={key}"
+            btn = {"text": "📱 Открыть и нажать «Да»", "web_app": {"url": url}}
             kw = {"reply_markup": {"inline_keyboard": [[btn]]}} if panel else {}
-            self.broadcast(text, kind="dialog", **kw)
-        for x in new:
-            seen[f"{x['svc']}:{x['id']}"] = now
+            if self.broadcast(text, kind="dialog", quote=(full, note), w=f"draft:{key}", **kw) is False:
+                break
+            seen[key] = now
         seen = dict(sorted(seen.items(), key=lambda kv: kv[1])[-300:])
         try:
             f.write_text(json.dumps(seen), encoding="utf-8")
@@ -874,10 +890,7 @@ class MonitorPart:
             w = self.tmux.window(x["id"])
             return self.send_screen(chat, w, "Claude ждёт ответа:") if w else send("Этого окна уже нет.")
         if act == "y":
-            ask = (f"Слить {x['repo']}#{x['n']} «{x['title']}»?" if x["kind"] == "pr"
-                   else f"Передать «да» в окно {x['project']}: {x['text']}?")
-            return send(ask,
-                        reply_markup=kb([[("✅ Да", f"dg:Y:{k}"), ("Нет", "noop")]]))
+            return send(digest.question(x), reply_markup=kb([[("✅ Да", f"dg:Y:{k}"), ("Нет", "noop")]]))
         if x["kind"] == "pr":
             send(done := digest.merge(x["repo"], x["n"]))
         elif w := self.project_window(x["path"]):

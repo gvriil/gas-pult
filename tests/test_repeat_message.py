@@ -10,8 +10,10 @@ import pytest
 
 from gas_pult import webapp
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(webapp.__file__).resolve().parent / "web"
-CORE = ((WEB / "index.html").read_text(encoding="utf-8")
+CORE = ((WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
         + (WEB / "js/projviews.js").read_text(encoding="utf-8"))   # проекты вынесены из ядра
 OUTBOX = (WEB / "js/outbox.js").read_text(encoding="utf-8")
 

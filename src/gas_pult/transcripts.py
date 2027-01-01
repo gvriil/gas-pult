@@ -13,11 +13,13 @@ import os
 import re
 import shlex
 import threading
+import time
 import uuid
 from collections import OrderedDict
+from collections.abc import Iterator
 from pathlib import Path
 
-from gas_pult import secrets_guard, speech
+from gas_pult import jsonl, secrets_guard, speech
 from gas_pult.focus import guest_unmark
 from gas_pult.uploads import shown as file_shown
 
@@ -93,18 +95,10 @@ _cwds: dict[tuple, tuple[str, str]] = {}                    # (файл, mtime, 
 CWD_SAMPLE = 32768                                          # сколько байт с начала и с конца журнала читаем
 
 
-def _cwd_in(chunk: str, last: bool) -> str:
-    found = ""
-    for line in chunk.splitlines():
-        if '"cwd"' not in line:
-            continue
-        with contextlib.suppress(ValueError, AttributeError):
-            c = json.loads(line).get("cwd")
-            if isinstance(c, str) and c:
-                found = c
-                if not last:
-                    return found
-    return found
+def _cwd_in(rows: list[bytes]) -> str:
+    """``cwd`` первой записи из ``rows``, где он есть."""
+    found = ((jsonl.parse(x) or {}).get("cwd") for x in rows if b'"cwd"' in x)
+    return next((c for c in found if isinstance(c, str) and c), "")
 
 
 def cwds_of(f: Path) -> tuple[str, str]:
@@ -120,14 +114,11 @@ def cwds_of(f: Path) -> tuple[str, str]:
     first = last = ""
     try:
         with open(f, "rb") as fh:
-            head = fh.read(CWD_SAMPLE).decode("utf-8", "replace")
-            first = _cwd_in(head, False)
-            if st.st_size > CWD_SAMPLE:
-                fh.seek(max(0, st.st_size - CWD_SAMPLE))
-                tail = fh.read().decode("utf-8", "replace")
-                last = _cwd_in(tail.split("\n", 1)[-1], True) or first
-            else:
-                last = _cwd_in(head, True) or first
+            rows = fh.read(CWD_SAMPLE).split(b"\n")
+        first = _cwd_in(rows)
+        if st.st_size > CWD_SAMPLE:
+            rows = jsonl.tail(f, CWD_SAMPLE)[0]
+        last = _cwd_in(rows[::-1]) or first
     except OSError:
         return "", ""
     if len(_cwds) > 20000:
@@ -194,19 +185,10 @@ def foreign_model(path: str, sid: str = "", home: Path | None = None, tail: int 
     f = current(path, home, sid)
     if not f:
         return ""
-    with open(f, "rb") as fh:
-        start = max(0, fh.seek(0, 2) - tail)
-        fh.seek(start)
-        lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]
     seen: dict[str, str] = {}
-    for line in reversed(lines):
-        if '"model' not in line:                      # и "model", и "modelId"
-            continue
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(e, dict) or e.get("isSidechain"):
+    for raw in reversed(jsonl.tail(f, tail)[0]):
+        e = jsonl.parse(raw) if b'"model' in raw else None      # и "model", и "modelId"
+        if e is None or e.get("isSidechain"):
             continue
         kind = e.get("type")
         if kind == "assistant":
@@ -305,38 +287,53 @@ def _gateway_content(content):
     return _handoff_content(content, "gateway")
 
 
+def _handoff_entry(e: dict, target: str) -> tuple[dict | None, bool]:
+    """Запись журнала в формате, который примет ``target``: (запись или ``None`` — без неё, менялась ли)."""
+    m = e.get("message")
+    if not isinstance(m, dict) or "content" not in m:
+        return e, False
+    c, changed = _handoff_content(m["content"], target)
+    if not changed:
+        return e, False
+    if not c and m.get("role") == "system":             # служебная запись только из таких блоков
+        return None, True
+    return {**e, "message": {**m, "content": c}}, True
+
+
+def _handoff_plan(path: str, sid: str, home: Path | None, target: str, new_sid: str) -> tuple[Path, str, Path] | None:
+    """Что переводить: (журнал, новый id, куда класть); менять нечего — ``None``. Меняются только записи с
+    инструментами, остальные не разбираем."""
+    sid, want = valid_sid(sid), valid_sid(new_sid)
+    src = current(path, home, sid) if sid else None
+    if not src or not src.exists():
+        return None
+    if not want and not any(_handoff_entry(e, target)[1] for e in jsonl.entries(src, b"tool_")):
+        return None
+    want = want or str(uuid.uuid4())
+    return src, want, src.with_name(f"{want}.jsonl")
+
+
+def _handoff_lines(src: Path, target: str, sid: str) -> Iterator[str]:
+    """Строки журнала ``src`` в новом формате, по одной: журнал в 170 МБ целиком занимал 1,6 ГБ памяти (31.12)."""
+    for e in jsonl.entries(src):
+        e = _handoff_entry(e, target)[0]
+        if e is None:
+            continue
+        if e.get("sessionId"):
+            e["sessionId"] = sid
+        yield json.dumps(e, ensure_ascii=False) + "\n"
+
+
 def handoff_build(path: str, sid: str, home: Path | None = None, target: str = "gateway",
                   new_sid: str = "") -> tuple[str, str, Path] | None:
     """Журнал окна в формате, который примет ``target``, — без записи: (новый id, текст, куда класть) или ``None``,
     если менять нечего. Нужен, когда писать в папку журналов пульт не может (пространство клиента: писать может
     только его пользователь). Остальное — ``handoff_copy``."""
-    sid = valid_sid(sid)
-    src = current(path, home, sid) if sid else None
-    if not src or not src.exists():
+    plan = _handoff_plan(path, sid, home, target, new_sid)
+    if not plan:
         return None
-    target_sid = valid_sid(new_sid) or str(uuid.uuid4())
-    dst, lines, any_changed = src.with_name(f"{target_sid}.jsonl"), [], False
-    for raw in src.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            e = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(e, dict):
-            m = e.get("message")
-            if isinstance(m, dict) and "content" in m:
-                c, changed = _handoff_content(m["content"], target)
-                if changed:
-                    any_changed = True
-                if changed and not c and m.get("role") == "system":
-                    continue                    # служебная запись только из таких блоков — без неё
-                if changed:
-                    e = {**e, "message": {**m, "content": c}}
-            if e.get("sessionId"):
-                e["sessionId"] = target_sid
-        lines.append(json.dumps(e, ensure_ascii=False))
-    if not any_changed and not valid_sid(new_sid):
-        return None
-    return target_sid, "\n".join(lines) + "\n", dst
+    src, to, dst = plan
+    return to, "".join(_handoff_lines(src, target, to)), dst
 
 
 def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "gateway", new_sid: str = "") -> str:
@@ -345,15 +342,18 @@ def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "g
     07.12); Anthropic не принимает id инструментов чужих моделей (400, Kimi, 14.12). Менять нечего — "" (продолжаем
     тот же журнал, без дублей). Иначе рядом — ``<new_sid>.jsonl`` с исправленными записями, оригинал не трогаем.
     Вернёт новый id или ""."""
-    built = handoff_build(path, sid, home, target, new_sid)
-    if not built:
+    plan = _handoff_plan(path, sid, home, target, new_sid)
+    if not plan:
         return ""
-    target_sid, text, dst = built
+    src, to, dst = plan
     tmp = dst.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, dst)
-    return target_sid
+    try:
+        with open(tmp, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as out:
+            out.writelines(_handoff_lines(src, target, to))
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)                     # не вышло — без обрывка рядом
+    return to
 
 
 def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "") -> str:
@@ -407,17 +407,11 @@ def is_batch(f: Path, head: int = 65536) -> bool:
         return _batch[key]
     try:
         with open(f, "rb") as fh:
-            chunk = fh.read(head).decode("utf-8", "replace")
+            rows = fh.read(head).split(b"\n")
     except OSError:
         return False
-    for line in chunk.splitlines():
-        if '"entrypoint"' not in line:
-            continue
-        try:
-            ep = json.loads(line).get("entrypoint")
-        except ValueError:
-            continue
-        if ep:
+    for raw in rows:
+        if b'"entrypoint"' in raw and (ep := (jsonl.parse(raw) or {}).get("entrypoint")):
             if len(_batch) > 5000:
                 _batch.clear()
             _batch[key] = ep in BATCH
@@ -522,14 +516,16 @@ class Tail:
     только файл, появившийся позже (новая сессия), или маленький свежий — сессия, открытая вместе с окном. Время
     изменения (ctime) старого журнала ничего не значит: его меняет любая запись или chmod — по нему 31.10 бот принял
     журналы на 11–18 МБ за новые и переслал всю переписку (>170 сообщений, 429). Файл подменили или укоротили —
-    тоже с конца."""
+    тоже с конца. Новый файл, где разговор начался до прошлого взгляда на папку, — копия журнала при смене модели
+    (``handoff_copy``), а не новая сессия: её ответы люди уже видели."""
 
     FRESH = 64 * 1024                                       # «свежая сессия» при первом взгляде на папку — до 64 КБ
+    SLACK = 300                                             # с: первая запись новой сессии старше файла — до 2 минут
 
     def __init__(self, started: float = 0.0):
         self.offsets: dict[Path, int] = {}
         self.inodes: dict[Path, int] = {}
-        self.folders: set[str] = set()
+        self.looks: dict[str, float] = {}                   # папка → когда на неё смотрели
         self.started = started
 
     def track(self, f: Path, from_start: bool):
@@ -539,28 +535,27 @@ class Tail:
 
     def watch(self, folder: str, files: list[Path]):
         """Файлы папки: первый взгляд на папку — всё с конца (кроме маленьких свежих), потом новые — с начала."""
-        first = folder not in self.folders
-        self.folders.add(folder)
+        before = self.looks.get(folder)
+        self.looks[folder] = time.time()
         for f in files:
             if f not in self.offsets:
-                st = f.stat()
-                self.track(f, not first or (st.st_size < self.FRESH and st.st_mtime > self.started))
+                if before is None:
+                    st = f.stat()
+                    new = st.st_size < self.FRESH and st.st_mtime > self.started
+                else:
+                    began = next((t for e in jsonl.entries(f, b'"timestamp"') if (t := jsonl.when(e))), 0)
+                    new = not began or began > before - self.SLACK
+                self.track(f, new)
 
     def read(self, f: Path):
         st = f.stat()
         if st.st_ino != self.inodes.get(f, st.st_ino) or st.st_size < self.offsets[f]:   # подменили / укоротили
             self.offsets[f], self.inodes[f] = st.st_size, st.st_ino
             return
-        with open(f, "rb") as fh:
-            fh.seek(self.offsets[f])
-            chunk = fh.read()
-        cut = chunk.rfind(b"\n") + 1
-        self.offsets[f] += cut
-        for line in chunk[:cut].decode("utf-8", "replace").splitlines():
-            try:
-                yield json.loads(line)
-            except ValueError:
-                pass
+        for raw in jsonl.lines(f, self.offsets[f]):
+            self.offsets[f] += len(raw)
+            if (e := jsonl.parse(raw)) is not None:
+                yield e
 
 
 PASTED = re.compile(r"</?pasted_content[^>]*>")
@@ -758,16 +753,10 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
     f = current(path, home, sid)
     if not f:
         return ""
-    with open(f, "rb") as fh:
-        start = max(0, fh.seek(0, 2) - tail)
-        fh.seek(start)
-        lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]   # первая строка хвоста — обрывок
-    for line in reversed(lines):
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if e.get("isSidechain") or is_filler(e):
+    rows, more = jsonl.tail(f, tail)
+    for raw in reversed(rows):
+        e = jsonl.parse(raw)
+        if e is None or e.get("isSidechain") or is_filler(e):
             continue
         content, found = (e.get("message") or {}).get("content"), ""
         if e.get("type") == "assistant":
@@ -783,7 +772,7 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
             found = _line("Вы: " + shown(PASTED.sub("", text_of(content)).strip()))
         if found:
             return found
-    return preview(path, 16 * tail, home, sid) if start and tail < FAR else ""
+    return preview(path, 16 * tail, home, sid) if more and tail < FAR else ""
 
 
 FAR = 4 << 20              # байт: ответа нет в обычном хвосте — смотрим до этого предела (служебные записи 2.1.350)
@@ -798,21 +787,15 @@ def last_model(path: str, tail: int = 262144, home: Path | None = None, sid: str
     f = current(path, home, sid)
     if not f:
         return ""
-    with open(f, "rb") as fh:
-        start = max(0, fh.seek(0, 2) - tail)
-        fh.seek(start)
-        lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]
-    for line in reversed(lines):
-        if '"model"' not in line:
+    rows, more = jsonl.tail(f, tail)
+    for raw in reversed(rows):
+        e = jsonl.parse(raw) if b'"model"' in raw else None
+        if e is None or e.get("type") != "assistant" or e.get("isSidechain"):
             continue
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        m = (e.get("message") or {}).get("model") if e.get("type") == "assistant" and not e.get("isSidechain") else ""
+        m = (e.get("message") or {}).get("model")
         if m and not m.startswith("<"):              # «<synthetic>» — служебные ответы Claude Code, не модель
             return m
-    return last_model(path, 16 * tail, home, sid) if start and tail < FAR else ""
+    return last_model(path, 16 * tail, home, sid) if more and tail < FAR else ""
 
 
 def model_title(model_id: str) -> str:
@@ -840,19 +823,12 @@ def last_answer(path: str, home: Path | None = None, sid: str = "") -> str:
     f = current(path, home, sid)
     if not f:
         return ""
-    entries = []
-    with open(f, encoding="utf-8") as fh:
-        for line in fh:
-            try:
-                entries.append(json.loads(line))
-            except ValueError:
-                pass
     parts = []
-    for e in reversed(entries):
+    for e in jsonl.back(f):                     # до запроса человека; журнал в 300 МБ целиком — это 700 МБ памяти
         if e.get("isSidechain") or is_filler(e):
             continue
         if e.get("type") == "assistant":
-            if t := text_of(e.get("message", {}).get("content")).strip():
+            if t := text_of((e.get("message") or {}).get("content")).strip():
                 parts.append(t)
         elif e.get("type") == "user" and is_real_prompt(e) and parts:
             break

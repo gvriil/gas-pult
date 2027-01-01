@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from gas_pult import claude_trust, tmux
+from gas_pult import askfull, claude_trust, tmux
 
 NARROW = """ Quick safety
  check: Is this a project
@@ -85,7 +85,29 @@ def test_auto_answer_retries_until_question_is_gone():
     assert t.sent == ["Down", "Enter", "Down", "Enter"]                     # первая попытка потерялась — ответили снова
 
 
+class Narrow(tmux.Tmux):
+    """Узкое окно с вопросом о доверии: стрелки двигают выделение, Enter запоминает выбранный пункт."""
+
+    def __init__(self, ask=NARROW):
+        self.ask, self.yes, self.picked = ask, False, []
+
+    def screen(self, wid, n=25):
+        ask = self.ask.replace("❯ No", "  No").replace("  Yes,", "❯ Yes,") if self.yes else self.ask
+        return ask.splitlines()
+
+    def keys(self, wid, *keys):
+        for k in keys:
+            if k == "Enter":
+                self.picked.append("yes" if self.yes else "no")
+            else:
+                self.yes = k == "Down"
+
+
 def test_button_finds_wrapped_option():
-    from gas_pult.panel import sessions
-    src = Path(sessions.__file__).read_text(encoding="utf-8")
-    assert "target.startswith(c)" in src and 're.match(r"Yes, I trust", target, re.I)' in src
+    """Кнопка «Да, доверяю» в узком окне: пункт перенесён на две строки, а то и на четыре — нажимаем именно его."""
+    for ask, target in ((NARROW, "Yes, I trust this folder"),
+                        (NARROW.replace("Yes, I trust this\n   folder", "Yes, I trust\n   the folder"),
+                         "Yes, I trust this folder")):                       # текст пункта другой — как автоответ
+        t = Narrow(ask)
+        askfull.choose(t, "@1", target, wait=0)
+        assert t.picked == ["yes"], ask

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -43,6 +44,7 @@ def main() -> int:
     from gas_pult import webapp
     from gas_pult.config import Config
 
+    cfg = Config(token="1:T", owners=[1])
     tm = ["tmux", "-S", sock]
     shell = (
         "printf '%s\\n' 'Агент работает над задачей {i}' '● Читает файл report.md' '? для подсказок'; "
@@ -52,15 +54,24 @@ def main() -> int:
         proj = home / "projects" / f"proj-{i % 8}"
         proj.mkdir(parents=True, exist_ok=True)
         cmd = (
-            [*tm, "new-session", "-d", "-s", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)]
+            [*tm, "new-session", "-d", "-s", cfg.session, "-n", f"chat-{i}", "-c", str(proj)]
             if i == 0
-            else [*tm, "new-window", "-t", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)]
+            else [*tm, "new-window", "-t", cfg.session, "-n", f"chat-{i}", "-c", str(proj)]
         )
         subprocess.run([*cmd, "bash", "-c", shell.format(i=i)], check=True)
-    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    webapp.Tmux.ttl = webapp.WINDOWS_TTL  # список окон — в кэше, как в бою (webapp.serve)
+    p = webapp.Panel(cfg)
     p.people.accept(1)
     p.people.set_country(1, chosen="NL")
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), webapp.handler(p))
+    for _ in range(100):  # замер пустого списка ничего не значит: ждём, пока панель увидит все окна
+        if (seen := len(p.sessions())) >= a.windows:
+            break
+        time.sleep(0.1)
+    else:
+        subprocess.run([*tm, "kill-server"], capture_output=True)
+        shutil.rmtree(root, ignore_errors=True)
+        raise SystemExit(f"стенд не готов: панель видит окон {seen} из {a.windows}")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(
         json.dumps(

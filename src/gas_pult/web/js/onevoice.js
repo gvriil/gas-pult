@@ -52,7 +52,7 @@ export function open(talk) {
   close(); card = null;
   bg = document.createElement("div"); bg.className = "sheet-bg ov-bg";
   bg.innerHTML = `<div class="sheet ov" role="dialog" aria-label="Сказать"><h3>Что нужно сделать?</h3>
-    <textarea id="ovText" rows="2" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
+    <textarea id="ovText" rows="2" aria-label="Что нужно сделать?" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
     <div id="ovCard"></div><button type="button" id="ovMic"></button><p class="note" id="ovTip" role="status"></p>
     <button class="cancel" type="button" data-ovclose>Закрыть</button></div>`;
   bg.dataset.escOwn = "1"; document.addEventListener("keydown", esc1);   // «Закрыть» и Esc — через close(): запись останавливается (T495)
@@ -183,7 +183,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   body:not(.in-chat) #home, body:not(.in-chat) #content { padding-bottom: 108px; }
   body:not(.in-chat) .spaces button.sp-say { display: none; }   /* на главной микрофон уже есть внизу — не дублируем (T498) */
   body:has(#mini:not([hidden])) #oneMic { bottom: calc(84px + env(safe-area-inset-bottom)); }
-  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; right: auto; left: 16px; }   /* T648: слева — правый столбец «⋯» карточек свободен */
+  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; right: auto; left: 16px; } #oneMic.away { transform: translateX(-90px); }   /* T737: уходит за левый край, где стоит */
+     /* T648: слева — правый столбец «⋯» карточек свободен */
   body:has(input:focus, textarea:focus, select:focus) #oneMic { display: none; }
   #oneMic .i { width: 26px; height: 26px; } }
   .ov textarea, .ov input { width: 100%; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--bg-surface); resize: none; }
