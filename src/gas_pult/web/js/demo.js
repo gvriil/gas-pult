@@ -1418,7 +1418,7 @@ function demoBridge(path, body) {
     { id: "d1", name: "MacBook мамы", os: "darwin", online: true, created: now - 9 * 86400, seen: now - 30, private: true },
     { id: "d2", name: "Рабочий ПК", os: "win32", online: false, created: now - 30 * 86400, seen: now - 2 * 86400 - 3600, private: false }],
     drafts: [{ id: "a1b2c3d4e5f6", summary: "НАЖАТЬ «Отправить» (button) — страница «Новое письмо» https://mail.example.com/compose",
-      device: "d1", device_name: "MacBook мамы", created: now - 40, confirmed: false, tool: "browser_click" }] };
+      device: "d1", device_name: "MacBook мамы", created: now - 40, confirmed: false, tool: "browser_click", w: "@1" }] };
   const key = path.split("?")[0];
   if (key === "/api/bridge/devices") return Promise.resolve({ devices: st.devs });
   if (key === "/api/bridge/drafts") return Promise.resolve({ drafts: st.drafts });

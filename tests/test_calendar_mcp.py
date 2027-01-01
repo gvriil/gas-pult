@@ -473,3 +473,26 @@ def test_apply_writes_to_collection_host(env):
     _confirm(d["id"], env)
     (r,) = rpc([call("calendar_apply", {"id": d["id"]})], env | {"GAS_CAL_WRITE": "1"})
     assert body(r)["uid"] == d["params"]["uid"] and writes()[-1]["path"] == d["params"]["href"]
+
+
+def test_panel_creates_event_after_yes_without_agent_flag(env, tmp_path, monkeypatch):
+    """«Да» на событие выполняет панель: без GAS_CAL_WRITE и с календарём из «Подключений» — ровно одна запись."""
+    from gas_pult import inbox
+    (r,) = rpc([call("calendar_propose_event", {"calendar": "yandex", "summary": "Созвон",
+                                                "start": "2026-11-26T13:00"})], env)
+    d = body(r)
+    there = tmp_path / "cfg" / "integrations" / "icloud.calendar"           # сюда ключ кладут «Подключения»
+    there.mkdir(parents=True)
+    (Path(env["GAS_CAL_KEY_DIR"]) / "calendar-yandex.json").rename(there / "calendar-yandex.json")
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.delenv("GAS_CAL_WRITE", raising=False)
+    panel_stub.grant("cal", d["id"])
+    inbox.run_own("cal", d["id"])
+    (w,) = writes()
+    assert w["path"] == d["params"]["href"] and w["inm"] == "*"
+    rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "cal" / f"{d['id']}.done").read_text())
+    assert json.loads(rec["result"])["uid"] == d["params"]["uid"]
+    (r,) = rpc([call("calendar_apply", {"id": d["id"]})], env | {"GAS_CAL_WRITE": "1"})
+    assert "уже выполнен" in err(r) and len(writes()) == 1                  # агент второй раз не создаст

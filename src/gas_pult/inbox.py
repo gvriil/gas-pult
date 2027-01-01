@@ -356,13 +356,15 @@ def is_own(data: Path, svc: str, pid: str) -> bool:
     return isinstance(d, dict) and f"{svc}:{pid}" in d
 
 
-AUTO_SVC = ("mail", "tgself", "whatsapp", "maxweb")   # «Да» на отправку исполняет код панели, не модель
+# «Да» исполняет код панели, не модель: сервис → действия. Остальное выполняет агент — панель пишет ему в чат
+AUTO_SVC = {"mail": ("send", "draft"), "tgself": ("send",), "whatsapp": ("send",), "maxweb": ("send",),
+            "cal": ("create",)}
 _running: set[str] = set()          # уже запущено: второе нажатие «Да» не запускает вторую отправку
 _run_lock = threading.Lock()
 
 
 def run_own(svc: str, pid: str) -> None:
-    """Выполнить подтверждённый «Да» черновик (из «Входящих» или отправку из чата). Итог (.done / .failed) пишет
+    """Выполнить подтверждённый «Да» черновик (из «Входящих» или из чата, ``AUTO_SVC``). Итог (.done / .failed) пишет
     сам исполнитель; сбой — «Не удалось» и «Повторить» в панели. Один черновик — один запуск."""
     from gas_pult.connectors import _core
     key = f"{svc}:{pid}"
@@ -378,6 +380,12 @@ def run_own(svc: str, pid: str) -> None:
         elif svc == "tgself":
             from gas_pult.connectors import tgself_mcp
             res = tgself_mcp.apply_by_panel(pid, M.telethon_python())
+            _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
+        elif svc == "cal":
+            from gas_pult import brief
+            from gas_pult.connectors import calendar_mcp
+            with calendar_mcp.also(*brief._cal_dirs()):        # календари из «Подключений» — те же, что у агента
+                res = calendar_mcp.apply_by_panel(pid)
             _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         else:
             M.call(svc, "apply", timeout=90, id=pid)

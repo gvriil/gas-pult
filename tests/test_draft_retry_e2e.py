@@ -12,11 +12,12 @@ import pytest
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 KEY = "mail:9a8b7c6d5e4f"                                    # «Не удалось» в демо (?demo&drafts)
-SPY = """(changed) => { const was = window.api; window.calls = [];
+SPY = """([changed, act]) => { const was = window.api; window.calls = [];
   window.api = (p, b) => { if (p.startsWith("/api/drafts/") || p === "/api/send") calls.push(p + " " + (b?.id || ""));
     return was(p, b).then((r) => {
       if (p === "/api/drafts/yes") return { ok: true, auto: true };
-      if (p === "/api/drafts" && changed) r.drafts.forEach((d) => { if (d.id === "9a8b7c6d5e4f") d.fp = "other"; });
+      if (p === "/api/drafts") [...r.drafts, ...(r.recent || [])].forEach((d) => {
+        if (d.id === "9a8b7c6d5e4f") { d.action = act; if (changed) d.fp = "other"; } });
       return r; }); }; }"""
 
 
@@ -32,8 +33,10 @@ def demo():
     srv.shutdown()
 
 
-@pytest.mark.parametrize("width, changed", [(390, False), (1440, False), (390, True)])
-def test_e2e_retry_is_one_tap(demo, width, changed):
+@pytest.mark.parametrize("width, changed, act, does", [(390, False, "send", "отправляю"), (390, True, "send", ""),
+                                                       (1440, False, "send", "отправляю"),
+                                                       (390, False, "draft", "выполняю")])   # письмо в «Черновики»
+def test_e2e_retry_is_one_tap(demo, width, changed, act, does):
     b, url = demo
     pg = b.new_page(viewport={"width": width, "height": 900})
     errs = []
@@ -42,17 +45,18 @@ def test_e2e_retry_is_one_tap(demo, width, changed):
         pg.goto(url)
         retry = pg.locator(f'[data-drs="{KEY}"] [data-drf-retry]').first
         retry.wait_for()
-        pg.evaluate(SPY, changed)
+        pg.evaluate(SPY, [changed, act])
         retry.click()
         if changed:                                          # другой текст: прежнее «Да» не про него
             pg.wait_for_function("document.body.innerText.includes('Черновик снова ждёт вашего «Да»')")
             assert pg.evaluate("calls") == ["/api/drafts/retry 9a8b7c6d5e4f"]
         else:
-            pg.wait_for_function("document.body.innerText.includes('Подтверждено — отправляю; итог появится здесь')")
+            pg.wait_for_function("(t) => document.body.innerText.includes(t)",
+                                 arg=f"Подтверждено — {does}; итог появится здесь")
             assert pg.evaluate("calls") == ["/api/drafts/retry 9a8b7c6d5e4f", "/api/drafts/yes 9a8b7c6d5e4f"]
             card = pg.locator(f'[data-drs="{KEY}"]').first
             card.wait_for()
-            assert "Подтверждено — отправляю" in card.inner_text()                # не «ждёт агента»
+            assert f"Подтверждено — {does}" in card.inner_text()                  # не «ждёт агента»
             assert pg.locator(f'[data-drf="{KEY}"]').count() == 0                 # второй раз не спрашиваем
         assert not errs, errs
     finally:

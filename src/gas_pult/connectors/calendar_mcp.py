@@ -897,7 +897,17 @@ def build_ics(p: dict) -> str:
 
 
 def apply(a: dict):
-    rec = _core.take_confirmed(SVC, str(a.get("id", "")))
+    return _apply(a)
+
+
+def apply_by_panel(pid: str):
+    """Выполнение кодом панели после «Да» человека: ``GAS_CAL_WRITE`` — выключатель записи для агента, а «Да»
+    проверяется так же (отпечаток, одноразово), поэтому флаг не требуется (как у почты)."""
+    return _apply({"id": pid}, need_flag=False)
+
+
+def _apply(a: dict, need_flag: bool = True):
+    rec = _core.take_confirmed(SVC, str(a.get("id", "")), need_flag=need_flag)
     p = rec["params"]
     if rec["action"] != "create":
         raise _core.ToolError("неизвестное действие черновика")
@@ -946,8 +956,9 @@ SERVER = {
                          "required": ["id"]},
          "fn": get_event},
         {"name": "calendar_propose_event",
-         "description": "Черновик НОВОГО события в календаре CalDAV. Сам ничего не пишет: показать владельцу, после "
-                        "его «Да» в пульте — calendar_apply. Изменить или удалить событие нельзя.",
+         "description": "Черновик НОВОГО события в календаре CalDAV. Сам ничего не пишет: человек видит событие в "
+                        "пульте, после его «Да» пульт создаст сам или напишет сюда «Выполни его» — в чате второй раз "
+                        "не спрашивать. Изменить или удалить событие нельзя.",
          "inputSchema": {"type": "object", "properties": {
              **_CAL, **_COL, **_TZ, "summary": {"type": "string", "description": "название"},
              "start": {"type": "string", "description": "ГГГГ-ММ-ДДTЧЧ:ММ или ГГГГ-ММ-ДД (весь день)"},

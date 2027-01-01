@@ -35,7 +35,8 @@ const sentOf = (d) => {
   return !r ? "" : isStale(r) ? "stale" : r.state;       // завис дольше 15 минут — итог неизвестен, не «выполняется»
 };
 const again = new Set();                                         // карточки, где «Да» уже спросили второй раз
-const autos = new Set();                                         // после «Да» отправляет сама панель: агента не ждём
+const autos = new Set();                                         // после «Да» выполняет сама панель: агента не ждём
+const doing = (d) => (d.action === "send" ? "отправляю" : "выполняю");   // событие календаря и письмо в «Черновики» никуда не уходят
 const dupsOf = (d) => list.filter((x) => dupKey(x) === dupKey(d));
 const unhide = (keys) => { try { const k = new Set(keys), left = [...hidden()].filter((x) => !k.has(x)); localStorage.setItem(HID, JSON.stringify(left)); } catch (e) { /* без памяти */ } };
 // Одинаковые черновики (агент завёл один и тот же трижды) — одна карточка «×N»; убранные с экрана флагом (на сервере
@@ -196,7 +197,7 @@ export function status(items = recent) {
   const hid = hidden();
   return uniq(items.filter((d) => !hid.has(d.svc + ":" + d.id))).map((d) => {
     const st = isStale(d) ? "stale" : d.state, [icon, name] = STATE[st] || STATE.running;
-    const title = st === "approved" && autos.has(keyOf(d)) ? "Подтверждено — отправляю" : name;
+    const title = st === "approved" && autos.has(keyOf(d)) ? `Подтверждено — ${doing(d)}` : name;
     const why = st === "failed" ? `: ${d.unknown ? "итог неизвестен — проверьте в сервисе, повторять нельзя. " : ""}${d.error || "сервис не принял"}` : "";
     const sd = st === "done" ? sent(d) : null;
     if (sd) return `<div class="s-yc drf drs drs-${sd.icon === "warn" ? "failed" : "done"}" data-drs="${esc(d.svc)}:${esc(d.id)}" data-sent>${ic(sd.icon)}<div class="t">
@@ -263,7 +264,7 @@ function wire(root, after) {
   });
 }
 
-// «Да» принято: карточка — из «ждут» в итоги, что стало с действием — с сервера. Отправляет сама панель (auto) — итог
+// «Да» принято: карточка — из «ждут» в итоги, что стало с действием — с сервера. Выполняет сама панель (auto) — итог
 // через пару секунд: спрашиваем ещё дважды, а не ждём общего опроса.
 function decided(d, auto, after) {
   if (auto) autos.add(keyOf(d));
@@ -291,11 +292,20 @@ async function retry(card, after) {
 async function yes(d) {
   haptic("impactOccurred", "medium");
   const r = await api("/api/drafts/yes", { svc: d.svc, id: d.id });
-  if (r?.auto) { toast("Подтверждено — отправляю; итог появится здесь", 3500); return true; }   // выполняет сама панель
-  if (!d.w) { toast(`Подтверждено. Скажите агенту: «выполни черновик ${d.id}»`, 6000); return false; }
-  await api("/api/send", { w: d.w, text: `Да — черновик ${d.id} (${svcName(d.svc)}: ${d.summary || d.action}) подтверждён в пульте. Выполни его.` });
-  toast("Подтверждено — агент выполнит; итог появится здесь", 3000);
+  if (r?.auto) { toast(`Подтверждено — ${doing(d)}; итог появится здесь`, 3500); return true; }   // выполняет сама панель
+  await tell(d);
   return false;
+}
+
+// «Да» уже записано, выполняет агент: в его чат уходит «Выполни его» — второй раз человек ничего не пишет (владелец 01.01).
+// Чата нет или сообщение не прошло — говорим, что написать. Этим же путём идёт «Да» на экране «Компьютеры» (bridge.js).
+export async function tell(d) {
+  const say = `Напишите агенту: «выполни черновик ${d.id}»`;
+  if (!d.w) return toast(`Подтверждено. ${say}`, 6000);
+  try {
+    await api("/api/send", { w: d.w, text: `Да — черновик ${d.id} (${svcName(d.svc)}: ${d.summary || d.action}) подтверждён в пульте. Выполни его.` });
+    toast("Подтверждено — агент выполнит и напишет в чате", 3000);
+  } catch (e) { toast(`Подтверждено, но в чат не дошло: ${e.message}. ${say}`, 8000); }
 }
 
 // «Попросить агента переделать»: весь исправленный текст — в чат агента; черновик снимается только после того,
