@@ -275,9 +275,13 @@ PRESETS = [
 PRESET_CAT = {"notion-key": "docs", "mail": "mail", "gcal": "other", "context7": "research", "websearch": "research",
               "elicit": "research", "notion": "docs", "gdrive": "docs",
               "drive": "docs", "docs": "docs", WORKSPACE: "docs"}
+# Тот же сервис мог быть подключён до каталога, под другим именем. Плитка узнаёт его по любому имени из ``names`` —
+# иначе пишет «не подключено» у сервиса, который работает, и зовёт подключить его второй раз.
+SAME = {"drive": ("google-drive",), "notion-key": ("notion-api",), "websearch": ("searxng", "web-search")}
 for _p in PRESETS:
     _p.setdefault("providers", "all")           # MCP-сервер в папке Claude Code — на любом поставщике (ADR-0002)
     _p.setdefault("cat", PRESET_CAT.get(_p["id"], "other"))
+    _p["names"] = [_p["id"], *SAME.get(_p["id"], ())]
 
 # Карточки без подключения из панели (владелец 23.11): официальный путь или «не поддерживается» — правила сервисов
 # соблюдаем буквально. ``state``: info — как подключить официально, off — не поддерживается и почему.
