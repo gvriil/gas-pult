@@ -144,10 +144,28 @@ def query_database(a: dict):
     return [_row(o) for o in r.get("results") or []]
 
 
+RICH, KIDS = 1000, 100       # пределы Notion: 2000 знаков UTF-16 в одном куске текста, 100 абзацев в одном запросе
+
+
+def _rich(text: str) -> list[dict]:
+    """Текст → куски rich_text без потерь: человек подтвердил его целиком — и записать нужно целиком."""
+    return [{"type": "text", "text": {"content": text[i:i + RICH]}} for i in range(0, len(text), RICH)]
+
+
 def _para(text: str) -> list[dict]:
-    return [{"object": "block", "type": "paragraph",
-             "paragraph": {"rich_text": [{"type": "text", "text": {"content": ln[:1900]}}]}}
-            for ln in text.split("\n") if ln.strip()][:100]
+    return [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": _rich(ln)}}
+            for ln in text.split("\n") if ln.strip()]
+
+
+def _append(pid: str, blocks: list[dict], done: int = 0):
+    """Дописать абзацы порциями по ``KIDS``. Сбой посередине — честно: сколько уже записано, чтобы не задвоить."""
+    for i in range(done, len(blocks), KIDS):
+        try:
+            _api("PATCH", f"/blocks/{pid}/children", body={"children": blocks[i:i + KIDS]})
+        except _core.ToolError as e:
+            if not i:
+                raise
+            raise _core.ToolError(f"записано {i} абзацев из {len(blocks)}, дальше ошибка: {e}") from e
 
 
 def _prep(a: dict, action: str):
@@ -185,15 +203,17 @@ def apply(a: dict):
     rec = _core.take_confirmed(SVC, str(a.get("id", "")))
     p = rec["params"]
     if rec["action"] == "append":
-        _api("PATCH", f"/blocks/{p['page_id']}/children", body={"children": _para(p["text"])})
+        _append(p["page_id"], _para(p["text"]))
         return {"done": rec["summary"]}
     if rec["action"] == "comment":
-        _api("POST", "/comments", body={"parent": {"page_id": p["page_id"]},
-                                        "rich_text": [{"type": "text", "text": {"content": p["text"][:1900]}}]})
+        _api("POST", "/comments", body={"parent": {"page_id": p["page_id"]}, "rich_text": _rich(p["text"])})
         return {"done": rec["summary"]}
     if rec["action"] == "page":
-        r = _api("POST", "/pages", body={"parent": {"page_id": p["parent_id"]}, "children": _para(p["text"]),
+        blocks = _para(p["text"])
+        r = _api("POST", "/pages", body={"parent": {"page_id": p["parent_id"]}, "children": blocks[:KIDS],
                                          "properties": {"title": {"title": [{"text": {"content": p["title"]}}]}}})
+        if len(blocks) > KIDS:
+            _append(_id(r.get("id")), blocks, KIDS)
         return {"done": rec["summary"], "id": r.get("id"), "url": r.get("url", "")}
     raise _core.ToolError("неизвестное действие черновика")
 

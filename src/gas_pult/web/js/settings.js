@@ -15,10 +15,10 @@ function pushState() {
 // Список приходит с сервера (GET /api/prefs → stt_engines): новый движок появляется там, здесь ничего не меняется.
 export async function sttSheet() {
   let d;
-  try { d = await api("/api/stt/engines"); } catch (e) { return toast("Нет связи — выбор диктовки не загрузился", 4000); }
+  try { d = await api("/api/stt/engines"); } catch (e) { return toast(L("stt.offline", "Нет связи — выбор диктовки не загрузился"), 4000); }
   const cur = d.current || "auto";
   helpSheet("settings.stt");
-  sheet("Чем распознавать диктовку", (d.engines || []).map((e) => ({
+  sheet(L("stt.title", "Чем распознавать диктовку"), (d.engines || []).map((e) => ({
     label: e.name, sub: e.ok ? e.sub : `${e.sub} — ${e.why}`, icon: "mic", on: e.id === cur,
     run: async () => {
       if (!e.ok) return toast(e.why || "Недоступно", 3500);

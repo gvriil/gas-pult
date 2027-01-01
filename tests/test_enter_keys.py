@@ -16,8 +16,10 @@ from pathlib import Path
 
 import pytest
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-PAGE = (WEB / "index.html").read_text(encoding="utf-8")
+PAGE = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
 SCRIPT = PAGE[PAGE.index("<script>\n"):]
 BLOCK = SCRIPT[SCRIPT.index("// enter:start"):SCRIPT.index("// enter:end")]
 

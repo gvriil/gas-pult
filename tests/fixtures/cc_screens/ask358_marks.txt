@@ -1,0 +1,24 @@
+● Declined to answer Claude's questions:
+  ⎿  · Формат отчёта? (PDF / Word)
+     · Срок отчёта? (Сегодня / Завтра)
+
+❯ Это проверка вида экрана. Вызови AskUserQuestion с двумя вопросами сразу:
+  «Формат отчёта?» (заголовок «Формат», варианты PDF и Word, короткие описания)
+  и «Срок отчёта?» (заголовок «Срок», варианты Сегодня и Завтра, multiSelect
+  true). Больше ничего не делай.
+
+────────────────────────────────────────────────────────────────────────────────
+  Planning: /home/someone/.claude/plans/goofy-shimmying-wave-of-b331e160-5dbb-
+  475c-ba46-0876a4bf2dd2.md
+
+  Ask  Формат ✔   Срок ✔   Submit
+
+  Срок отчёта?
+  ❯ 1. [ ] Сегодня
+           Прислать сегодня.
+    2. [✔] Завтра
+           Прислать завтра.
+    3. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

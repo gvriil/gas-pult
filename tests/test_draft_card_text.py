@@ -78,7 +78,7 @@ def test_draft_without_text_still_shows_summary(tmp_path, monkeypatch):
 
 def test_card_blocks_yes_and_edit_when_not_everything_is_shown():
     assert "d.text_cut" in JS and "disabled" in JS and "«Да» и «Изменить» закрыты" in JS
-    assert "Показать полностью" in JS and "Кому (id)" in JS
+    assert "Прочитать полностью" in JS and "Кому (id)" in JS
 
 
 def test_edit_keeps_draft_and_never_overwrites_chat_input():

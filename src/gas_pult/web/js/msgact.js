@@ -12,8 +12,18 @@ const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 export const taskBody = (text, s) => ({ title: titleOf(text), text: String(text || "").trim().slice(0, 2000), next: "открыть чат и разобрать сообщение",
   chat: s?.id ? String(s.id).slice(0, 20) : "", sid: s?.sid || "", chat_title: s?.title || "", by: "owner" });
 
+// T675: задача создана — в плашке сразу «Открыть задачу» (раньше: только текст, до карточки ещё 5–6 нажатий)
+export async function openTask(t) {
+  try {
+    await part("tasks"); await tasksLoad();
+    if (t?.id) taskSheet(t); else tasksOpen();
+  } catch (e) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); }
+}
 async function send(path, body, done) {
-  try { await api(path, body); toast(done, 3500); } catch (e) { toast(tr("Не вышло: ", "Failed: ") + e.message, 5000); }
+  try {
+    const r = await api(path, body);
+    toast(done, path === "/api/tasks/add" ? 6000 : 3500, path === "/api/tasks/add" ? { label: tr("Открыть задачу", "Open the task"), run: () => openTask(r) } : undefined);
+  } catch (e) { toast(tr("Не вышло: ", "Failed: ") + e.message, 5000); }
 }
 const add = (body, done) => send("/api/tasks/add", body, done);
 

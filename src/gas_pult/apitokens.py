@@ -22,7 +22,7 @@ import secrets
 import time
 from pathlib import Path
 
-from gas_pult import store
+from gas_pult import jsonl, store
 
 PREFIX = "gpa_"
 DAY = 86400
@@ -173,8 +173,4 @@ class Log:
             print("api-tokens-log:", e, flush=True)
 
     def read(self, tid: str | None = None, limit: int = 200) -> list[dict]:
-        try:
-            rows = [json.loads(x) for x in self.path.read_text(encoding="utf-8").splitlines() if x.strip()]
-        except (OSError, ValueError):
-            return []
-        return [r for r in rows if tid is None or r.get("id") == tid][-limit:]
+        return [r for r in jsonl.rows(self.path) if tid is None or r.get("id") == tid][-limit:]

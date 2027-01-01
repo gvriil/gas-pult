@@ -22,7 +22,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 from fakeproc import guard
 
-from gas_pult import bot, people, spaces, tenants, testers, usage, webapp, webauth
+from gas_pult import bot, people, spaces, tenants, testers, usage, webapp, webauth, webpush
 from gas_pult.config import Config
 from gas_pult.tmux import Tmux
 
@@ -69,6 +69,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
     p = webapp.Panel(Config(token="1:T", owners=[OWNER], region="NL", claude=str(fake), session="test",
                             project_roots=[str(tmp_path / "projects")]))
+    # T688: в Telegram и в Web Push (fcm.googleapis.com) тест не ходит; живой запрос мог висеть до тайм-аута (T687?)
+    monkeypatch.setattr(p.pult, "api", lambda method, **kw: {})
+    monkeypatch.setattr(webpush.Hub, "send", lambda self, s: 201)
     p.people.add(TESTER, "member", "Тестировщик", tenant="demo")
     p.people.set_paid_models(TESTER, True, daily_usd=100.0)
     p.people.add(MEMBER, "member", "Сотрудник")

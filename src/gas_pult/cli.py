@@ -486,6 +486,9 @@ def cmd_offer(a):
             print(f"✓ Предложение: {path} (0600)")
             print(f"  Ссылка: {base}/offer/{code}" if base else
                   f"  Путь: /offer/{code} — перед ним адрес панели (--url https://…)")
+            o = offers.load(code)
+            print("  ⚠️ Срок уже прошёл: ссылка отвечает 404. Поправьте expires в файле." if not o else
+                  f"  Действует до {offers.expires_text(o)}" if o["expires"] else "  Без срока")
             print("  Отозвать: gas-pult offer revoke " + code)
         elif a.action == "list":
             items = offers.listing()
@@ -1182,6 +1185,10 @@ def cmd_lab(a):
 
 
 def main(argv: list[str] | None = None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["workspace"]:                       # у рабочей памяти свой разбор: она работает и без пульта
+        from gas_pult.workspace.__main__ import main as workspace
+        raise SystemExit(workspace(argv[1:]))
     p = argparse.ArgumentParser(prog="gas-pult", description="Telegram-пульт для сессий Claude Code в tmux.")
     p.add_argument("-V", "--version", action="version", version=f"gas-pult {__version__}")
     sub = p.add_subparsers(dest="cmd")
@@ -1363,6 +1370,8 @@ def main(argv: list[str] | None = None):
     s = sub.add_parser("last", help="последний ответ Claude в папке (текстом)")
     s.add_argument("path", nargs="?", default=".")
     s.set_defaults(fn=cmd_last)
+    sub.add_parser("workspace", help="рабочая память: артефакты, поиск по файлам, выгрузка больших ответов "
+                                     "(docs/WORKSPACE.md)")
     a = p.parse_args(argv)
     fn = getattr(a, "fn", None) or cmd_run
     if fn in (cmd_run, cmd_webapp):

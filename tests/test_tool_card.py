@@ -1,5 +1,6 @@
 """Карточка вызова инструмента (#258): разрешение Claude Code — внизу переписки карточка с действием, его параметрами
-(команда, файл) и «Да» / «Нет»; «Ещё» — остальные пункты. Сервер: humanize.parse отдаёт target, /api/screen — ask."""
+(команда, файл) и «Да» / «Нет»; «Ещё» — остальные пункты. Сервер: humanize.parse отдаёт target, /api/screen — ask с
+полным текстом просьбы (askfull, tests/test_ask_card.py)."""
 
 import threading
 from functools import partial
@@ -42,7 +43,7 @@ def test_target_for_command_file_and_question():
 def test_screen_api_returns_ask():
     src = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "routes" / "sessions.py").read_text(
         encoding="utf-8")                                  # /api/screen — routes/sessions.py (шаг 7)
-    assert '"ask": humanize.parse(lines, target=True)' in src
+    assert '"ask": ask_part(panel.pult.ask_full(w["id"], lines))' in src
     assert "target" not in humanize.parse(BASH)                     # простой режим (/api/ask) — без имён и команд
 
 

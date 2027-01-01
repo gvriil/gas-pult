@@ -31,6 +31,50 @@ def pytest_collection_finish(session):
         heavy_lock.hold("pytest", f"{len(session.items)} тестов, {os.getcwd()}")
 
 
+_LOOPBACK = {"", "localhost", "127.0.0.1", "::1", "0.0.0.0", "::"}
+
+
+class ExternalNetworkBlocked(RuntimeError):
+    """Тест полез в настоящую сеть. Не OSError: код, который ловит сетевые ошибки, не должен молча «пройти» (T688)."""
+
+
+@pytest.fixture(autouse=True)
+def no_external_network(monkeypatch):
+    """T688: тестам запрещены запросы наружу (разрешены 127.0.0.1, localhost и unix-сокеты). Живой запрос к
+    api.telegram.org в тесте /api/focus/ask давал «Connection reset» на раннере и краснил main. Нужна сеть — подменяйте
+    ``urlopen``/``Api``, а не ходите в интернет; осознанное исключение — ``GAS_PULT_TEST_NET=1``. В ошибке — только узел
+    и порт, без пути и токена."""
+    if os.environ.get("GAS_PULT_TEST_NET") == "1":
+        return
+    import socket
+    real_getaddrinfo, real_connect = socket.getaddrinfo, socket.socket.connect
+
+    def local(host) -> bool:
+        h = host.decode() if isinstance(host, bytes) else str(host or "")
+        return h in _LOOPBACK or h.startswith("127.")
+
+    def literal(host) -> bool:          # числовой адрес разбирается без сети; наружу его не пустит connect()
+        import ipaddress
+        try:
+            ipaddress.ip_address(host.decode() if isinstance(host, bytes) else str(host))
+            return True
+        except ValueError:
+            return False
+
+    def getaddrinfo(host, *a, **k):
+        if not local(host) and not literal(host):
+            raise ExternalNetworkBlocked(f"тест обратился в сеть: {host} (разрешены только 127.0.0.1 и localhost)")
+        return real_getaddrinfo(host, *a, **k)
+
+    def connect(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and not local(address[0]):
+            raise ExternalNetworkBlocked(f"тест обратился в сеть: {address[0]}:{address[1]}")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+
 @pytest.fixture(autouse=True)
 def tmux_absent_is_no_server(monkeypatch):
     """Нет программы tmux (macOS в CI) — вызов отвечает как Linux без запущенного сервера: пустым выводом. Тесты с

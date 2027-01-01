@@ -361,5 +361,6 @@ class MaxWeb:
 
     async def send(self, params: dict) -> dict:
         await self._ready()
-        await self._api().send_message(int(params["chat"]), str(params["text"]))
-        return {"ok": True, "sent": True}
+        sent = await self._api().send_message(int(params["chat"]), str(params["text"]))
+        mid = getattr(sent, "id", None) or (sent.get("id") if isinstance(sent, dict) else None)
+        return {"ok": True, "sent": True, "message_id": str(mid or "")}

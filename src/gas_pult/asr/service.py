@@ -81,31 +81,36 @@ class Handler(socketserver.BaseRequestHandler):
                 return asr.send_json(sock, {"error": "неизвестная команда"})
             if not srv.limit.acquire(blocking=False):
                 return asr.send_json(sock, {"error": "служба распознавания занята", "code": "busy"})
+            reply = None
             try:
                 with srv.lock:
                     srv.active += 1
                     srv.last = time.monotonic()
-                self.stream(sock, r[1])
+                reply = self.stream(sock, r[1])
             except (OSError, ValueError):
                 raise
             except Exception as e:                    # сбой движка — сказать клиенту, служба живёт дальше
                 print(f"gas-pult-asr: сбой распознавания: {e!r}", file=sys.stderr, flush=True)
-                asr.send_json(sock, {"error": "сбой распознавания", "code": "asr_off"})
-            finally:
-                with srv.lock:
+                reply = {"error": "сбой распознавания", "code": "asr_off"}
+            finally:           # слот — ровно один раз и ДО ответа: клиент, получив итог, сразу открывает следующую
+                with srv.lock:                  # запись и не должен получить «занята» (T684)
                     srv.active -= 1
                     srv.last = time.monotonic()
                 srv.limit.release()
+            if reply is not None:
+                asr.send_json(sock, reply)
         except (OSError, ValueError):
             return                                    # клиент ушёл или прислал мусор — просто закрываем
 
-    def stream(self, sock: socket.socket, start: dict):
+    def stream(self, sock: socket.socket, start: dict) -> dict | None:
+        """Ведёт запись; частичные итоги шлёт сам, а завершающий ответ (итог или ошибку) возвращает: его отправит
+        handle после освобождения слота."""
         srv: Server = self.server
         rate, partials = int(start.get("rate") or 16000), start.get("partials", True) is not False
         try:
             st = srv.engine.stream(rate)
         except ValueError as e:
-            return asr.send_json(sock, {"error": str(e)})
+            return {"error": str(e)}
         asr.send_json(sock, {"ready": True})
         last, got, cap = "", 0, MAX_AUDIO_S * rate * 2
         while True:
@@ -116,7 +121,7 @@ class Handler(socketserver.BaseRequestHandler):
             if kind == b"A":
                 got += len(msg)
                 if got > cap:
-                    return asr.send_json(sock, {"error": f"запись длиннее {MAX_AUDIO_S // 60} минут"})
+                    return {"error": f"запись длиннее {MAX_AUDIO_S // 60} минут"}
                 text = st.feed(msg)
                 if partials and text is not None and text != last:
                     last = text
@@ -124,7 +129,7 @@ class Handler(socketserver.BaseRequestHandler):
             elif msg.get("op") == "end":
                 t0 = time.perf_counter()
                 final = st.finish()
-                return asr.send_json(sock, {"final": final, "lag_ms": round((time.perf_counter() - t0) * 1000)})
+                return {"final": final, "lag_ms": round((time.perf_counter() - t0) * 1000)}
             elif msg.get("op") == "cancel":
                 return
 

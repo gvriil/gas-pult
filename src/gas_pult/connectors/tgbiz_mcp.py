@@ -123,11 +123,11 @@ def _journal() -> list[dict] | None:
     except OSError:
         return None
     try:                                              # служба жива, а апдейтов ещё не было — журнала нет: пусто, а не
-        lines = (STATE / "updates.jsonl").read_text(encoding="utf-8").splitlines()   # getUpdates (409 Conflict)
+        lines = (STATE / "updates.jsonl").read_text(encoding="utf-8").split("\n")    # getUpdates (409 Conflict)
     except OSError:
         return []
     out = []
-    for ln in lines:
+    for ln in lines:                                  # по \n, не splitlines(): U+2028 в тексте — не конец записи
         try:
             u = json.loads(ln).get("update") or {}
         except (ValueError, AttributeError):
