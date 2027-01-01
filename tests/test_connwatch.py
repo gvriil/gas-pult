@@ -316,6 +316,101 @@ def test_receipt_has_no_detail():
                                  "✓ Коннектор «github» (Claude Code) снова на связи — вошёл заново, задача закрыта."]
 
 
+# ---------- одна поломка — одна задача ----------
+GATEWAY = ("browser", "notion-api", "playwright", "shared-browser")
+
+
+def gateway(state, names=GATEWAY):
+    return [c for h in ("claude", "opencode", "pi") for n in names for c in conn(state, n, h)]
+
+
+def told(tmp_path, since=0):
+    """Квитанция по событиям начиная с ``since``-го и сами события."""
+    p = tmp_path / "chat-events.jsonl"
+    evs = [json.loads(x) for x in p.read_text().splitlines()][since:] if p.exists() else []
+    return connwatch.receipt(evs).splitlines(), evs
+
+
+def test_one_gateway_failure_is_one_task_and_one_line(tmp_path):
+    """29.12: общий шлюз не поднял 4 сервера, их не видели 3 оболочки — у владельца появилось 12 задач и 12 строк."""
+    (tmp_path / "connhealth.json").write_text(json.dumps({"conns": {
+        f"gateway:{n}": {"status": "failed", "last_error": "нужен перезапуск шлюза"} for n in GATEWAY}}))
+    w = connwatch.Watch(tmp_path)
+    assert len(w.run(gateway("failed"))) == 12
+    ts = open_tasks(tmp_path)
+    assert [t["title"] for t in ts] == ["Не работают подключения: browser, notion-api, playwright, shared-browser "
+                                        "(Claude Code, OpenCode, Pi)"]
+    assert ts[0]["next"] == "Причина: нужен перезапуск шлюза. Задача закроется сама, когда всё заработает."
+    lines, evs = told(tmp_path)
+    assert len(evs) == 12 and len(lines) == 1 and "shared-browser (Claude Code, OpenCode, Pi)" in lines[0]
+    assert w.run(gateway("failed")) == [] and open_tasks(tmp_path) == ts          # всё ещё лежит — ничего нового
+
+
+def test_shared_task_follows_who_is_still_down(tmp_path):
+    w = connwatch.Watch(tmp_path)
+    w.run(gateway("failed"))
+    tid = open_tasks(tmp_path)[0]["id"]
+    w.run(gateway("ok", GATEWAY[:1]) + gateway("failed", GATEWAY[1:]))            # ожил один сервер из четырёх
+    (t,) = open_tasks(tmp_path)
+    assert t["id"] == tid and "playwright" in t["title"] and "browser, notion" not in t["title"]
+    lines, evs = told(tmp_path, 12)
+    assert {e["left"] for e in evs} == {9}
+    assert lines == ["✓ Снова на связи: browser (Claude Code, OpenCode, Pi). Ещё ждут в той же задаче: 9."]
+    w.run(gateway("ok", GATEWAY[:1]) + gateway("failed", GATEWAY[1:]) + conn("failed", "mail"))   # упал ещё один
+    (t,) = open_tasks(tmp_path)
+    assert t["id"] == tid and "mail (Claude Code)" in t["title"]
+    w.run(gateway("ok") + conn("ok", "mail"))
+    assert open_tasks(tmp_path) == []
+    lines, evs = told(tmp_path, 16)
+    assert len(lines) == 1 and lines[0].endswith("задача закрыта.") and not any("left" in e for e in evs)
+
+
+def test_login_is_one_task_per_service(tmp_path):
+    w = connwatch.Watch(tmp_path)
+    w.run(conn("needs_auth") + conn("needs_auth", harness="pi") + conn("needs_auth", "notion"))
+    ts = {t["title"]: t["next"] for t in open_tasks(tmp_path)}
+    assert set(ts) == {"Войти заново: linear (Claude Code, Pi)", "Войти заново: notion (Claude Code)"}
+    both = ts["Войти заново: linear (Claude Code, Pi)"]
+    assert "/mcp" in both and "pi mcp login linear" in both                       # вход нужен в каждой оболочке
+    w.run(conn("ok") + conn("needs_auth", harness="pi") + conn("needs_auth", "notion"))
+    assert {t["title"] for t in open_tasks(tmp_path)} == {"Войти заново: linear (Pi)",
+                                                          "Войти заново: notion (Claude Code)"}
+
+
+def test_closed_by_hand_stays_closed(tmp_path):
+    w = connwatch.Watch(tmp_path)
+    w.run(gateway("failed"))
+    t = tasks.Tasks(tmp_path / "tasks.json")
+    t.update(open_tasks(tmp_path)[0]["id"], {"status": "done"})
+    w.run(gateway("failed"))
+    assert open_tasks(tmp_path) == []
+    w.run(gateway("failed") + conn("failed", "mail"))
+    assert [x["title"] for x in open_tasks(tmp_path)] == ["Не работает подключение: mail (Claude Code)"]
+
+
+def test_records_of_the_old_kind_keep_their_own_tasks(tmp_path):
+    """Записи до общей задачи (без ``hint``): у каждой своя задача — она и закроется, когда оживёт её подключение."""
+    t = tasks.Tasks(tmp_path / "tasks.json")
+    ids = {n: t.add({"title": f"Войти заново: {n} (Claude Code)", "status": "waiting", "next": "x"}, by="x")["id"]
+           for n in ("browser", "mail")}
+    (tmp_path / "connwatch_state.json").write_text(json.dumps({"conns": {
+        f"claude:{n}": {"state": "failed", "task": i, "since": 1} for n, i in ids.items()}}))
+    w = connwatch.Watch(tmp_path)
+    assert w.run(conn("failed", "browser") + conn("failed", "mail")) == [] and len(open_tasks(tmp_path)) == 2
+    w.run(conn("ok", "browser") + conn("failed", "mail"))
+    assert [x["id"] for x in open_tasks(tmp_path)] == [ids["mail"]]
+
+
+def test_other_cause_is_other_task(tmp_path):
+    """Сервер поднялся, но просит войти: чинить теперь другое — задача меняется, второй тревоги нет."""
+    w = connwatch.Watch(tmp_path)
+    w.run(conn("failed") + conn("failed", "mail"))
+    w.run(conn("needs_auth") + conn("failed", "mail"))
+    assert {t["title"] for t in open_tasks(tmp_path)} == {"Войти заново: linear (Claude Code)",
+                                                          "Не работает подключение: mail (Claude Code)"}
+    assert len(told(tmp_path)[1]) == 2
+
+
 def test_alerts_connectors_first_run_remembers(tmp_path):
     ev = chatlog.Log(tmp_path / "e.jsonl", clock=lambda: 50.0)
     ev.event("connector_down", harness="claude", name="old", state="needs_auth")

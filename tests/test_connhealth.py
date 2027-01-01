@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from gas_pult import connhealth, tasks
+from gas_pult import connhealth, connwatch, tasks
 
 NOW = 1_800_000_000.0
 
@@ -54,6 +54,21 @@ def test_list_ok_but_probe_401_is_needs_reauth(env):
     assert [e["state"] for e in events(data, "connector_down")] == ["needs_reauth"]
     assert [t["title"] for t in open_tasks(data)] == ["Войти заново: gdrive (Claude Code)"]
     assert sleeps == []                                              # 401 — не повторяем в цикле
+
+
+def test_watcher_already_waits_no_second_task(env):
+    """Сторож (``connwatch``) уже завёл задачу на вход в две оболочки: отказ вызова второй не заводит, а удачный вызов
+    не закрывает её, пока сторож ждёт."""
+    h, _clock, _, data = env
+    both = [{"harness": x, "name": "gdrive", "state": "needs_auth", "detail": ""} for x in ("claude", "pi")]
+    connwatch.Watch(data).run(both)
+    h.register("gdrive", "claude", auth_kind="oauth")
+    h.check("claude:gdrive", auth_fail, listed_ok=True)
+    assert [t["title"] for t in open_tasks(data)] == ["Войти заново: gdrive (Claude Code, Pi)"]
+    h.check("claude:gdrive", ok, listed_ok=True)
+    assert len(open_tasks(data)) == 1
+    connwatch.Watch(data).run([{**c, "state": "ok"} for c in both])
+    assert open_tasks(data) == []
 
 
 def test_refresh_before_expiry_saves_new_refresh_at_once(env):
