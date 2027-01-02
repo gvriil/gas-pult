@@ -243,6 +243,13 @@ def set_link_state(d: Path, state: str = "", **extra) -> None:
     write_private(d / LINK_FILE, json.dumps({"state": state, "at": time.time(), **extra}, ensure_ascii=False))
 
 
+def login_lost(svc: str) -> bool:
+    """Сервис сам отозвал вход (MAX): данные входа на месте, но связи не будет, пока человек не войдёт заново. Мост
+    записал это в ``link.json`` и ждёт: будить и переподключать его незачем. Вход Telegram, общий с агентами, сюда не
+    входит: его состояние проверяет сам мост."""
+    return link_state(svc_dir(svc)).get("state") == "login" and not agents_login(svc)
+
+
 def read_json(path: Path, default=None):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -501,6 +508,8 @@ def lamp(svc: str) -> dict:
         if link_state(d).get("state") == "login":
             return put("login", "вход Telegram сбросился — попросите агента его восстановить")
         return put("online")
+    if login_lost(svc):
+        return put("login", "вход слетел — войдите заново, переписка останется")
     if link_state(d).get("state") == "conflict":
         return put("attention", "этот вход открыт ещё где-то (второй пульт, браузер, компьютер) — закройте лишнее и "
                                 "нажмите «Переподключить»")
@@ -547,7 +556,7 @@ CARDS = {
                "inputs": [], "post": ["link"], "url": "", "same_phone": True},
     "maxweb": {"steps": ["MAX → Устройства → Привязать устройство.",
                          "Наведите камеру на QR на экране (он обновляется сам)."],
-               "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 20, "poll": 5},
+               "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 120, "poll": 5},
     "vk": {"steps": ["Откройте сообщество → Управление → Работа с API → Ключи доступа → создайте ключ с правом "
                      "«Сообщения сообщества» (и включите Long Poll).", "Вставьте ключ сюда."],
            "inputs": ["token"], "post": ["token"], "url": "https://dev.vk.com/ru/api/community-messages/getting-started",
@@ -617,7 +626,7 @@ def disconnect(svc: str) -> dict:
             (d / name).unlink(missing_ok=True)
         return {"ok": True, "shared": True}
     for name in ("account.json", "api.json", "consent.json", "token.json", "allowed.json", "tg.session",
-                 "tg.session-journal"):
+                 "tg.session-journal", LINK_FILE):
         (d / name).unlink(missing_ok=True)
     for sub in ("auth", "data", "work"):              # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
         if (d / sub).is_dir() and not (d / sub).is_symlink():
@@ -781,6 +790,10 @@ def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], 
             continue
 
     def one(svc):
+        if login_lost(svc):                      # моста не ждём: накопленное — на диске, новое — после входа
+            return svc, [{**x, "svc": svc} for x in inbox_read(svc_dir(svc), since) if not x.get("me")], \
+                {"id": "msg:" + svc, "label": TITLES[svc], "state": "error", "login": True,
+                 "note": "вход слетел — войдите заново в «Подключениях»"}
         try:
             got = call(svc, "inbox", timeout=timeout, since=since).get("items") or []
             return svc, [{**x, "svc": svc} for x in got if isinstance(x, dict) and not x.get("me")], \
@@ -816,15 +829,16 @@ def bridge_owners(data: Path) -> list:
 
 def keepalive(data: Path, only=None) -> list[str]:
     """Поднять подключённые мосты, которые не работают (после перезагрузки сервера, падения, обновления пульта): они
-    не спят (``Host.keep_awake``), но сами встать не могут — запускает бот раз в минуту. Мост в «440» и без выбора
-    человека не трогаем. Возвращает, что запустили («svc» или «uid:svc»); сбой одного не мешает остальным."""
+    не спят (``Host.keep_awake``), но сами встать не могут — запускает бот раз в минуту. Мост в «440», со
+    слетевшим входом и без выбора человека не трогаем. Возвращает, что запустили («svc» или «uid:svc»); сбой одного
+    не мешает остальным."""
     started = []
     for uid in bridge_owners(data) if only is None else [only]:
         with person(data, uid):
             for svc in SERVICES:
                 try:
                     acc = account(svc) if consented(svc) else None
-                    if not acc or acc.get("shared") or link_state(svc_dir(svc)).get("state") == "conflict":
+                    if not acc or acc.get("shared") or link_state(svc_dir(svc)).get("state") in ("conflict", "login"):
                         continue                      # вход агентов: мост встаёт по запросу и засыпает
                     if running(svc):
                         continue

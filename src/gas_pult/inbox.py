@@ -77,7 +77,8 @@ def _mail_rows() -> list[dict]:
 
 def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], list[dict]]:
     """Сырые строки из мостов и почты (без отметок «прочитано») и список каналов, что не ответили:
-    ({id, svc, chat, from, ts, line, reply}, [{svc, title}]). Мосты и почта — одновременно (26.12: 3 с + 4 с подряд)."""
+    ({id, svc, chat, from, ts, line, reply}, [{svc, title[, login]}]; ``login`` — вход слетел). Мосты и почта —
+    одновременно (26.12: 3 с + 4 с подряд)."""
     now = time.time() if now is None else now
     mail_run = None
     if mail:
@@ -86,8 +87,8 @@ def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], 
         mail_run = pool.submit(contextvars.copy_context().run, _mail_rows)
         pool.shutdown(wait=False)
     items, status = M.recent(now - WINDOW, timeout=BRIDGE_WAIT)
-    problems = [{"svc": str(st["id"]).split(":", 1)[-1], "title": _title(str(st["id"]).split(":", 1)[-1])}
-                for st in status if st.get("state") == "error"]
+    problems = [{"svc": str(st["id"]).split(":", 1)[-1], "title": _title(str(st["id"]).split(":", 1)[-1]),
+                 **({"login": True} if st.get("login") else {})} for st in status if st.get("state") == "error"]
     out = _bridge_rows(items) + (mail_run.result() if mail_run else [])
     return sorted(out, key=lambda r: -r["ts"]), problems
 
@@ -136,7 +137,7 @@ def _refresh(key: str, now: float | None = None):
     try:
         rows, problems = gather_ex()
         res = {"at": time.time() if now is None else now, "rows": rows, "problems": problems, "busy": False}
-        late = [p["svc"] for p in problems]
+        late = [p["svc"] for p in problems if not p.get("login")]    # слетевший вход сам не ответит
     except Exception:                                       # опрос упал — остаётся прежнее, повтор при следующем показе
         res = None
     with _cache_lock:
