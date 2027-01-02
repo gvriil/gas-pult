@@ -285,7 +285,7 @@ def place(self, b: dict):
 
 def voice_card(self, b: dict):
     """POST /api/voice/card — «одна кнопка»: сказанное → карточка на подтверждение; ничего не создаёт и не отправляет"""
-    return self.panel.voice_card(str(b.get("text", "")), str(b.get("tz") or ""))
+    return self.panel.voice_card(str(b.get("text", "")), str(b.get("tz") or ""), model=self.who()[1] == "owner")
 
 
 def order(self, b: dict):

@@ -296,6 +296,7 @@ def test_every_space_path_is_probed_or_explained():
 
 def test_space_a_cannot_read_or_change_space_b(iso):
     w = iso
+    w["p"].cfg.assistant_spaces = ["demo", "other"]              # адреса «по пространствам» проверяем включёнными
     mine = open_tester_session(w)
     pool = foreign(w)
     before = snapshot(w)

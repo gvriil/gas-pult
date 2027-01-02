@@ -36,6 +36,9 @@ def test_env_token_wins(monkeypatch):
     ("", "owners"),
     ('owners = [1]\ncolour = "red"\n', "Неизвестные"),
     ('owners = [1]\ntask_pattern = "("\n', "регулярное"),
+    ('owners = [1]\nassistant_spaces = "demo-other"\n', "assistant_spaces"),      # строка вместо списка открыла бы demo
+    ('owners = [1]\nassistant_spaces = ["demo", 5]\n', "assistant_spaces"),
+    ('owners = [1]\nassistant_spaces = ["../x"]\n', "assistant_spaces"),
 ])
 def test_bad_config(dirs, body, msg):
     d = dirs / "cfg"
@@ -49,3 +52,11 @@ def test_bad_config(dirs, body, msg):
 def test_missing_config():
     with pytest.raises(config.ConfigError, match="init"):
         config.load()
+
+
+def test_assistant_spaces_is_a_list_of_space_names(dirs):
+    d = dirs / "cfg"
+    d.mkdir()
+    (d / "config.toml").write_text('owners = [1]\nassistant_spaces = ["demo", "e2e-smoke"]\n')
+    (d / "token").write_text("t")
+    assert config.load().assistant_spaces == ["demo", "e2e-smoke"]

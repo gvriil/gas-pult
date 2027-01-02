@@ -301,14 +301,14 @@ async function attLoad(bg) {
 }
 async function attDone(i, then) {
   try {
-    if (i.src === "task") await api("/api/tasks/update", { id: i.id, status: "done" });
+    if (i.src === "task") await api("/api/tasks/update", { id: i.id, rev: i.rev || 0, status: "done" });
     else await api("/api/tracks/act", { id: i.id, act: "done", text: "" });
     toast("Готово", 2000); then();
   } catch (e) { toast("Не вышло: " + e.message, 4500); }
 }
 async function attMove(i, day, then) {
   try {
-    if (i.src === "task") await api("/api/tasks/update", { id: i.id, due: day });
+    if (i.src === "task") await api("/api/tasks/update", { id: i.id, rev: i.rev || 0, due: day });
     else await api("/api/attention/snooze", { key: i.key, until: day });   // у поручения команды срока нет: прячем пункт до даты
     toast((i.src === "task" ? "Срок: " : "Не покажу до ") + dayWords(day), 2500); then();
   } catch (e) { toast("Не вышло: " + e.message, 4500); }

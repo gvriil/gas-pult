@@ -202,14 +202,15 @@ class ProjectsPart:
                  and p.get("allowed") is not False}
         return {"route": router.route(text, ready)}
 
-    def voice_card(self, text: str, tz: str = "") -> dict:
-        """Сказанное → карточка (``voicecard.py``); время — в поясе человека: телефона, иначе брифинга."""
+    def voice_card(self, text: str, tz: str = "", model: bool = True) -> dict:
+        """Сказанное → карточка (``voicecard.py``); время — в поясе человека: телефона, иначе брифинга.
+        ``model=False`` (человек пространства): только разбор по словам — сказанное не уходит в модель владельца."""
         try:
             now = datetime.now(reminders.zone(tz or reminders.default_tz(self.cfg.data)))
         except (ValueError, LookupError, OSError):
             now = datetime.now().astimezone()
         exe = shutil.which("claude", path=os.pathsep.join((os.path.expanduser("~/.local/bin"),
-                                                          os.environ.get("PATH", ""))))
+                                                          os.environ.get("PATH", "")))) if model else None
         run = (lambda q: place.ask(q, self.cfg.data / "place", exe, system=voicecard.SYSTEM)) if exe else None
         return voicecard.make(text, now.replace(tzinfo=None), run)
 

@@ -174,6 +174,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     PASSKEY_LOGIN,
     PASSKEY_OWN,
     PERSONA,
+    PERSONAL_TASKS,
     PUSH_OWN,
     REPOS,
     SELFTEST,
@@ -181,6 +182,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK_HEADER,
     SLINK_NO,
     SPACE_AMB,
+    SPACE_ASSISTANT,
     SPACE_CHANNELS,
     SPACE_DENIED,
     SPACE_EMPTY,
@@ -1645,6 +1647,9 @@ def handler(panel: Panel):
                     path in SPACE_CHANNELS and self.channels_on()):           # свои мессенджеры и почта — где открыто
                 self.json({"error": SPACE_DENIED, "code": "space"}, 403)
                 return False
+            if (slug := self.space()) and path in SPACE_ASSISTANT and slug not in panel.cfg.assistant_spaces:
+                self.json({"error": "эта возможность пока не включена в вашем пространстве", "code": "space"}, 403)
+                return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):
                 try:
                     panel.check_budget(slug)              # дневной бюджет пространства исчерпан — не писать агенту
@@ -2053,6 +2058,8 @@ def handler(panel: Panel):
                 path = "/api/" + ext[len(V1_PREFIX):]
                 table = V1_GET if method == "GET" else V1_POST
                 ok = path not in V1_NEVER and any(path in table[g] for g in rec["groups"] if g in table)
+                if ok and rec["space"] and path in PERSONAL_TASKS:   # личные задачи пространства — в панели, не токеном
+                    ok = False
                 if not ok or (method == "POST" and not rec["write"]):
                     why = "токен только для чтения" if ok else "этот путь через токен закрыт"
                     return self.json({"error": why, "code": "v1_scope"}, 403)
@@ -2949,6 +2956,8 @@ def handler(panel: Panel):
                 return self.json({"error": self.said(e)}, 404)
             except NeedForce as e:
                 return self.json({"error": str(e), "code": "force"}, 409)
+            except tasks.Stale as e:                     # задачу уже изменили: страница обновит список
+                return self.json({"error": str(e), "code": "stale"}, 409)
             except consents.DocNeeded as e:              # нет согласия с политикой ПДн и условиями (24.11)
                 return self.json({"error": str(e), "code": "privacy", "docs": e.docs}, 409)
             except consents.Needed as e:                 # подключение без согласия на текущий текст (consents.py)

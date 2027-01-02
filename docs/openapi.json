@@ -9584,7 +9584,10 @@
     "operationId": "post_tasks_add",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -11723,7 +11726,10 @@
     "operationId": "post_tasks_update",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -13845,8 +13851,10 @@
     ],
     "operationId": "post_voice_card",
     "x-access": {
-     "role": "owner",
-     "tags": []
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -14062,7 +14070,10 @@
     "operationId": "get_tasks",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -17920,7 +17931,10 @@
     "operationId": "post_tasks_remove",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -17933,7 +17947,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {}
+         "id": {},
+         "rev": {}
         }
        }
       }

@@ -187,6 +187,10 @@ def order(items: list[dict]) -> list[dict]:
     return sorted(items, key=key)
 
 
+class Stale(ValueError):
+    """Задачу уже изменили (версия ``rev`` устарела): обработчик отвечает 409, страница обновит список."""
+
+
 class Tasks:
     def __init__(self, path: Path, clock=time.time):
         self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
@@ -266,7 +270,7 @@ class Tasks:
             if not t:
                 raise LookupError("задачи уже нет")
             if d.get("rev") is not None and int(d["rev"]) != t.get("rev", 0):
-                raise ValueError("задачу уже изменили в другом месте — обновите список")
+                raise Stale("задачу уже изменили в другом месте — обновите список")
             new, now = {**t, **clean(d)}, self.clock()
             for k in ("kind", "status"):
                 if d.get(k):
@@ -330,12 +334,15 @@ class Tasks:
                 self._save(items)
         return out
 
-    def remove(self, tid: str) -> bool:
+    def remove(self, tid: str, rev=None) -> bool:
+        """Убрать задачу. ``rev`` — версия, которую видел человек: устарела — ``Stale`` (задача не удалена)."""
         with self._locked():
             items = self._load()
             keep = [x for x in items if x["id"] != tid]
             if len(keep) == len(items):
                 return False
+            if rev is not None and int(rev) != next(x for x in items if x["id"] == tid).get("rev", 0):
+                raise Stale("задачу уже изменили в другом месте — обновите список")
             self._save(keep)
         return True
 
