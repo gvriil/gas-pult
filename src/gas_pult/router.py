@@ -67,6 +67,54 @@ def route(text: str, ready: set[str] | frozenset[str]) -> dict | None:
     return out
 
 
+# Auto planning only: do not infer data classification from a prompt or launch any executor here.
+# Exact OpenRouter IDs must also be present in the capabilities passed by the caller.
+AUTO_OPTIONS = {
+    "code": (("codex", ""), ("openrouter", "moonshotai/kimi-k2.7-code")),
+    "browser": (("antigravity", ""),),
+    "explore": (("antigravity", ""),),
+    "text": (("openrouter", "deepseek/deepseek-v4.1-flash"), ("openrouter", "minimax/minimax-m3.1-flash")),
+    "analysis": (("openrouter", "moonshotai/kimi-k2.7-code"),),
+    "routine": (("openrouter", "minimax/minimax-m3.1-flash"), ("openrouter", "deepseek/deepseek-v4.1-flash")),
+}
+AUTO_DATA = ("PUBLIC", "INTERNAL", "CONFIDENTIAL")
+
+
+def auto_plan(text: str, candidates: dict, data_class: str = "", connectors=()) -> dict:
+    """Rank verified, permitted executors locally. Missing policy/capability means stop, never downgrade."""
+    want = set(connectors)
+    if data_class not in AUTO_DATA:
+        return {"status": "blocked", "reason": "unknown_data_class"}
+    kind = classify(text) or "routine"
+    if kind in ("text", "routine") and re.search(r"сравни|сопоставь|проанализируй|обоснуй|trade.?off", text, re.I):
+        kind = "analysis"
+    if kind == "google" and not want:
+        return {"status": "blocked", "reason": "connector_not_declared"}
+    options = AUTO_OPTIONS.get(kind, (("codex", ""), ("antigravity", ""), ("openrouter", "")))
+    eligible, skipped = [], []
+    for profile, model in options:
+        c = candidates.get(profile) or {}
+        cap = c.get("data_class")
+        if c.get("blocked") or cap not in AUTO_DATA or AUTO_DATA.index(cap) < AUTO_DATA.index(data_class):
+            problem = "data_policy"
+        elif not c.get("verified"):
+            problem = "not_verified"
+        elif not want.issubset(c.get("connectors") or ()):
+            problem = "missing_connector"
+        elif profile == "openrouter" and (not model or model not in (c.get("models") or ())):
+            problem = "model_not_approved"
+        else:
+            eligible.append({"profile": profile, "model": model})
+            continue
+        skipped.append({"profile": profile, "model": model, "reason": problem})
+    if not eligible:
+        return {"status": "blocked", "type": kind, "reason": "no_eligible_route", "skipped": skipped}
+    primary = eligible[0]
+    # Two models behind one OpenRouter key are not an independent provider reserve.
+    fallback = next((x for x in eligible[1:] if x["profile"] != primary["profile"]), None)
+    return {"status": "planned", "type": kind, "primary": primary, "fallback": fallback, "skipped": skipped}
+
+
 MODEL_RX = re.compile(r"^[A-Za-z0-9._:/\[\]-]{1,80}$")
 
 
