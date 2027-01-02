@@ -3,8 +3,8 @@
 Официального API личного аккаунта у MAX нет (dev.max.ru: только боты, мини-приложения, каналы). Мост входит так же, как
 web.max.ru: WebSocket MAX, QR → подтверждение в приложении MAX («Устройства» → привязать) → сессия. Работает через
 неофициальную библиотеку PyMax (``maxapi-python``, MIT; ставится в свой venv ``maxweb/venv`` самим пультом,
-``install.install_maxweb``). Проверено 20.12 с сервера: запрос QR отвечает ``https://max.ru/:auth/<id>``; скан и
-дальнейшее — с телефона владельца не проверено.
+``install.install_maxweb``). Вход и чтение работают с 20.12. MAX может сам отозвать вход: мост тогда новых кодов не
+запрашивает и ждёт человека (``link.json``: ``login``) — «Подключения» → «MAX» → «Войти заново».
 
 Чтение чатов и истории — сразу; ответ — только подтверждённым черновиком (``host.apply``). Сессия — ``work/session.db``
 (0600), «Отключить» стирает её, переписка остаётся (``inbox.jsonl``). Библиотека импортируется только в процессе моста.
@@ -22,6 +22,7 @@ from pathlib import Path
 from gas_pult import messengers as M
 
 QR_WAIT = 25
+LOST = "вход в MAX слетел — войдите заново: «Подключения» → «MAX»"
 
 
 ATTACH_KINDS = {"PHOTO": "image", "VIDEO": "video", "AUDIO": "voice", "FILE": "file", "STICKER": "sticker",
@@ -65,6 +66,7 @@ class MaxWeb:
         self.d, self.client, self.task = d, None, None
         self.qr, self.err, self.ready = "", "", False
         self.was_ready, self.reconnecting = False, 0.0
+        self.lost = M.link_state(d).get("state") == "login"    # MAX отозвал вход: ждём человека
         self.work, self.users, self.loaded, self.extra = d / "work", {}, -1e9, {}
         self.phones, self.links = {}, {}                       # id собеседника → телефон / ссылка профиля
 
@@ -79,6 +81,7 @@ class MaxWeb:
         class Show:
             async def show_qr(self, qr_url: str) -> None:
                 outer.qr = str(qr_url)
+                outer._login_asked()
 
         self.work.mkdir(exist_ok=True, mode=0o700)
         old = os.umask(0o077)                               # файл сессии — 0600 с рождения
@@ -97,11 +100,21 @@ class MaxWeb:
             outer._on_message(message)
         return c
 
+    def _login_asked(self):
+        """Библиотека просит QR, хотя вход был: MAX его отозвал. Сами новых кодов не запрашиваем — ждём, пока человек
+        нажмёт «Войти заново» (``link``). Переписка остаётся."""
+        if M.account("maxweb") and not self.lost:
+            self.lost = True
+            M.set_link_state(self.d, "login")
+            print(f"{time.strftime('%H:%M:%S')} maxweb: MAX отозвал вход — ждём, пока человек войдёт заново",
+                  file=sys.stderr, flush=True)
+
     RETRY = (15, 30, 60, 120, 300)                          # с: паузы между переподключениями (последняя — потолок)
 
     async def _run(self):
         """Держит соединение: привязанный вход после обрыва (сеть, перезапуск MAX) подключается заново с растущей паузой
-        (мост не спит и сам этого не заметил бы). Не привязан (идёт QR) — одна попытка, без повторов."""
+        (мост не спит и сам этого не заметил бы). Не привязан (идёт QR) или MAX отозвал вход — одна попытка, без
+        повторов: новый код нужен, только когда его ждёт человек (``link``)."""
         fails = 0
         while True:
             self.was_ready = False
@@ -115,7 +128,8 @@ class MaxWeb:
                       file=sys.stderr, flush=True)
             finally:
                 self.ready = False
-            if not (M.account("maxweb") and self._session().is_file()):
+            if self.lost or not (M.account("maxweb") and self._session().is_file()):
+                self.qr = ""                                # код истёк: новый — когда человек откроет карточку
                 return
             fails = 0 if self.was_ready else fails + 1      # был на связи — отсчёт пауз с начала
             wait = self.RETRY[min(fails, len(self.RETRY)) - 1] if fails else self.RETRY[0]
@@ -131,7 +145,7 @@ class MaxWeb:
         self.task = asyncio.ensure_future(self._run())
 
     async def start(self):
-        if M.account("maxweb") and self._session().is_file():
+        if M.account("maxweb") and self._session().is_file() and not self.lost:
             self._launch()
 
     async def stop(self):
@@ -150,6 +164,8 @@ class MaxWeb:
             if who:
                 break
         M.write_private(self.d / "account.json", json.dumps({"connected": True, "who": M.mask(who or "MAX")}))
+        self.lost = False
+        M.set_link_state(self.d)                            # вход снова есть — «нужен вход» снимаем
         self.qr, self.ready, self.was_ready, self.reconnecting = "", True, True, 0.0
         n = len(getattr(client, "chats", None) or [])
         print(f"{time.strftime('%H:%M:%S')} maxweb на связи (чатов при входе: {n})", file=sys.stderr, flush=True)
@@ -207,14 +223,15 @@ class MaxWeb:
 
     # ---------- операции ----------
     async def status(self) -> dict:
-        return {"linked": bool(M.account("maxweb")), "ready": self.ready, "qr": bool(self.qr), "error": self.err}
+        return {"linked": bool(M.account("maxweb")) and not self.lost, "ready": self.ready, "qr": bool(self.qr),
+                "error": self.err}
 
     async def link(self) -> dict:
         """QR для привязки: ссылка (панель рисует картинку). Подключён — ``linked``; QR истёк — выдаём новый."""
         if M.account("maxweb") and self.ready:
             return {"linked": True}
         if not self.task or self.task.done():
-            if not M.account("maxweb"):                     # неудачная попытка мешает новой — чистый лист
+            if self.lost or not M.account("maxweb"):        # отозванный вход и неудачная попытка мешают новой
                 self._session().unlink(missing_ok=True)
             self._launch()
         until = time.monotonic() + QR_WAIT
@@ -229,14 +246,18 @@ class MaxWeb:
         raise RuntimeError("MAX не выдал QR за 25 секунд — повторите")
 
     async def _ready(self, wait: float = 30.0):
-        """Мост только что запущен (или сессия подключается): ждём «на связи», а не отвечаем пустотой."""
+        """Мост только что запущен (или сессия подключается): ждём «на связи», а не отвечаем пустотой. Вход слетел —
+        говорим об этом сразу."""
+        if self.lost:
+            raise RuntimeError(LOST)
         if not self.ready and M.account("maxweb") and self._session().is_file() and (not self.task or self.task.done()):
             self._launch()
         until = time.monotonic() + wait
-        while not self.ready and time.monotonic() < until and self.task and not self.task.done():
+        while not self.ready and not self.lost and time.monotonic() < until and self.task and not self.task.done():
             await asyncio.sleep(0.2)
         if not self.ready:
-            raise RuntimeError(self.err or "MAX не на связи — привяжите устройство или повторите через минуту")
+            raise RuntimeError(LOST if self.lost else self.err or
+                               "MAX не на связи — привяжите устройство или повторите через минуту")
 
     def _api(self):
         if not (self.client and self.ready):
@@ -355,8 +376,9 @@ class MaxWeb:
                 await self._load_all()
             await self._catch_up(float(since))
         except Exception as e:                               # не на связи — отдаём то, что уже накоплено
-            print(f"{time.strftime('%H:%M:%S')} maxweb inbox: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr,
-                  flush=True)
+            if not self.lost:                                # о слетевшем входе уже записано один раз
+                print(f"{time.strftime('%H:%M:%S')} maxweb inbox: {type(e).__name__}: {str(e)[:120]}",
+                      file=sys.stderr, flush=True)
         return {"items": M.inbox_read(self.d, float(since))}
 
     async def send(self, params: dict) -> dict:

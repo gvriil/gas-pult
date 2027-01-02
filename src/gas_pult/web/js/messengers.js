@@ -1,10 +1,10 @@
 // «Подключения» → «Мессенджеры» (владелец 22.11, вариант А: «человек решает сам»). Часть по требованию (#191).
 // Telegram — свой аккаунт (вход по номеру и коду) после экрана согласия по п. 1.5 условий Telegram API. Уже подключён
 // для агентов (card.shared, 01.01) — второй вход не нужен: одна кнопка «Показывать в пульте».
-// Signal — связанное устройство по QR после экрана «Неофициальный способ… Решаете вы». Личный WhatsApp — не
-// поддерживается (запрещено правилами WhatsApp, владелец 23.11): уже подключённый — только «Отключить».
-// MAX — только строка: вход пользователем запрещён соглашением MAX. Секреты в браузер не возвращаются:
-// после ввода поля очищаются, QR приходит картинкой. Сервер — messengers/panel.py.
+// Signal — связанное устройство по QR после экрана «Неофициальный способ… Решаете вы». Личный WhatsApp
+// и личный MAX — так же, по QR; MAX может сам отозвать вход — тогда «Войти заново». VK (сообщество) и MAX (бот) —
+// токен из кабинета. Секреты в браузер не возвращаются: после ввода поля очищаются, QR приходит картинкой.
+// Сервер — messengers/panel.py.
 
 let D = null, BOX = null;
 const css = document.createElement("style");
@@ -47,7 +47,7 @@ export async function section(box) {
     if (r) return restartWins(r);
     const t = e.target.closest("[data-msg]"); if (t) open(t.dataset.msg);
   };
-  const want = DEMO && params.get("msg");             // демо: ?view=integrations&msg=signal|signal-qr|telegram|telegram-code|telegram-chats|telegram-shared
+  const want = DEMO && params.get("msg");             // демо: ?view=integrations&msg=signal|signal-qr|telegram|telegram-code|telegram-chats|telegram-shared|maxweb|maxweb-login
   if (want && !section.once) { section.once = 1; open(want.split("-")[0], want.split("-")[1]); }
 }
 const refresh = () => BOX && section(BOX);
@@ -92,12 +92,16 @@ function open(svc, step) {
   return cardSheet(svc, step);
 }
 
+// «Войти заново» из «Входящих»: сразу карточка с кодом, человек остаётся там же
+export async function relogin(svc) { await load(); return cardSheet(svc); }
+
 // ---------- одна карточка вместо цепочки листов: статус, 1–2 шага, согласие строкой, одна главная кнопка ----------
 // Состояния и адреса отдаёт сервер (messengers.card): needs_server_keys · install · consent · ready · connected · unavailable.
 async function cardSheet(svc, start) {
   const cc = await part("connectcard");
   const c = card(svc), mark = (x) => `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(x)}</p>`;
-  const bg = sSheet(hv("int.messengers"), c.shared ? c.title + " в пульте" : "Подключить " + c.title, `<div id="mcCard"></div>`, () => {}, "Закрыть");
+  const again = c.state === "connected" && !c.shared;      // вход слетел: аккаунт есть, связи нет
+  const bg = sSheet(hv("int.messengers"), c.shared ? c.title + " в пульте" : (again ? "Войти заново: " + c.title.replace(/ \(.*\)$/, "") : "Подключить " + c.title), `<div id="mcCard"></div>`, () => {}, "Закрыть");
   const box = bg.querySelector("#mcCard");
   const fld = (id, label, type, ph, hint) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   const out = () => box.querySelector("[data-out]");
@@ -111,7 +115,7 @@ async function cardSheet(svc, start) {
     if (card(svc).state === "consent") { await api("/api/messengers/consent", { svc, accepted: true }); await load(); }
   };
   const main = (id, icon, label) => `<button class="btn cc-main" id="${id}" type="button" disabled>${ic(icon)}${label}</button>`;
-  const lead = () => `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${spaceNote()}${cc.steps(c.steps || [])}`;
+  const lead = () => `<div class="cc-st">${again ? '<small class="chip bad cn-st">нужен вход</small>' : cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${spaceNote()}${cc.steps(c.steps || [])}`;
   const gate = (btn, ready) => cc.wireAgree("messenger:" + svc, btn, { id: "mcAgree", ready }).then((a) => { agree = a; return a; });
   const guard = () => agree && !agree.ok() ? (toast("Поставьте галочку «Принимаю» над кнопкой", 3500), false) : true;
 
@@ -166,8 +170,9 @@ async function cardSheet(svc, start) {
   if (svc === "whatsapp" || svc === "maxweb") {
     const wa = svc === "whatsapp", name = wa ? "WhatsApp" : "MAX";
     const hint = wa ? "WhatsApp → Связанные устройства → Привязка устройства" : "MAX → Устройства → Привязать устройство";
+    const touch = matchMedia("(pointer: coarse)").matches, here = !wa && touch && innerWidth < 700;   // код на экране того же телефона не отсканировать
     // QR — главный путь (владелец 20.12): крупный код, таймер, «отсканировано → подключено»; код с номером — запасной, ниже
-    box.innerHTML = `${lead()}${cc.agreeRow("mcAgree")}${main("waQr", "plus", "Показать QR-код")}
+    box.innerHTML = `${lead()}${here ? res("wait", "info", "Код нужно показать на другом экране. Откройте Лагоду на компьютере: «Подключения» → MAX → «Показать QR-код» — и наведите на него этот телефон.") : ""}${cc.agreeRow("mcAgree")}${main("waQr", "plus", "Показать QR-код")}
       <div data-st="qr" hidden><div id="waQrImg"></div><p class="note" id="waQrNote"></p></div><div data-out></div>
       ${wa ? `<details class="cc-adv" id="waAlt"><summary>Не получается отсканировать? Войти по коду</summary>
         <div data-st="phone">${cc.phoneField("waPhone")}<p class="note">Номер этого WhatsApp. Не сохраняется. Подходит, когда WhatsApp открыт на этом же телефоне.</p>
@@ -186,12 +191,12 @@ async function cardSheet(svc, start) {
           const r = await api("/api/messengers/link", { svc });
           if (r.linked) { await done(); return true; }
           if (r.scanned) { out().innerHTML = res("ok", "check", `Отсканировано — связываю с ${name}…`); $("waQrNote").textContent = ""; seen = true; return false; }
-          if (r.qr && r.qr !== last) { last = r.qr; at = Date.now(); $("waQrImg").innerHTML = `<img class="msg-qr big" alt="QR-код для привязки ${name}" src="${esc(r.qr)}">${r.open ? `<a class="btn ghost" href="${esc(r.open)}" target="_blank" rel="noopener">${ic("ext")}Открыть в ${name} на этом телефоне</a>` : ""}`; }
+          if (r.qr && r.qr !== last) { last = r.qr; at = Date.now(); $("waQrImg").innerHTML = `<img class="msg-qr big" alt="QR-код для привязки ${name}" src="${esc(r.qr)}">${r.open && touch ? `<a class="btn ghost" href="${esc(r.open)}" target="_blank" rel="noopener">${ic("ext")}Открыть в ${name} на этом телефоне</a>` : ""}`; }
           box.querySelector("[data-st=qr]").hidden = false; $("waQr").hidden = true; box.querySelector("#mcAgreeRow").hidden = true;
           out().innerHTML = res("wait", "wait", `Жду, пока вы отсканируете код. На телефоне: ${hint}.`);
           return false;
         };
-        const left = () => { const n = Math.max(0, (c.qr_ttl || 20) - Math.floor((Date.now() - at) / 1000)); const t = $("waQrNote"); if (t && last && !seen) t.textContent = n ? `Код обновится через ${n} с — отсканировать можно любой` : "Обновляю код…"; };
+        const left = () => { const n = Math.max(0, (c.qr_ttl || 20) - Math.floor((Date.now() - at) / 1000)); const t = $("waQrNote"); if (t && last && !seen) t.textContent = n ? `Код обновится через ${n} с${wa ? " — отсканировать можно любой" : ""}` : "Обновляю код…"; };
         if (await tick()) return;
         watch((c.poll || 5) * 1000, tick);
         if (!DEMO) { const t = setInterval(() => { if (!alive || !bg.isConnected) return clearInterval(t); left(); }, 1000); } else left();
@@ -273,6 +278,7 @@ async function manageSheet(svc, fresh) {
   const bg = sSheet(hv("int.messengers"), s.title, `${res(bad ? "bad" : "ok", LAMP_ICON[lp.state] || "check", lampHtml(s) + (s.who ? " · " + esc(s.who) : ""))}
     ${lp.why ? `<p class="note">${esc(lp.why)}</p>` : ""}
     ${lp.state === "attention" && svc === "whatsapp" ? `<button class="btn wide" type="button" data-reconnect>${ic("refresh")}Переподключить</button>` : ""}
+    ${lp.state === "login" && svc === "maxweb" ? `<button class="btn wide" type="button" data-relogin>${ic("key")}Войти заново</button>` : ""}
     ${tg ? `<div class="section">Чаты для модели</div><p class="note">По условиям Telegram модель может читать чат, только если собеседники согласны. Отметьте такие чаты — остальные модель не увидит.</p><div class="msg-chats" data-chats>${res("wait", "wait", "Загружаю чаты…")}</div>
       <button class="btn wide" type="button" data-allow>${ic("check")}Сохранить</button>` : ""}
     <button class="btn ghost wide" type="button" data-off style="margin-top:8px">${ic("x")}Отключить</button>
@@ -284,6 +290,7 @@ async function manageSheet(svc, fresh) {
         try { await api("/api/messengers/allow", { svc, chats }); toast(chats.length ? `Модели открыто чатов: ${chats.length}` : "Модели не открыт ни один чат"); bg.remove(); refresh(); }
         catch (e) { toast(e.message, 4500); }
       }
+      if (b.hasAttribute("data-relogin")) { bg.remove(); return cardSheet(svc); }
       if (b.hasAttribute("data-reconnect")) {
         try { toast("Подключаюсь…", 2500); const r = await api("/api/messengers/reconnect", { svc }); bg.remove(); toast(r.open ? "WhatsApp на связи" : "Пока не вышло — вход всё ещё занят", 4500); await load(); refresh(); }
         catch (e) { toast(e.message, 5000); }

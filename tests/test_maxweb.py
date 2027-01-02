@@ -78,9 +78,11 @@ class FakeWebClient:
         return lambda f: self.handlers.setdefault("message", f) or f
 
     async def start(self):
-        await self.qr_provider.show_qr("https://max.ru/:auth/track-1")
-        await asyncio.sleep(self.scan_after)
-        (Path(self.work_dir) / "session.db").write_text("сессия")   # как PyMax после входа
+        db = Path(self.work_dir) / "session.db"
+        if not db.is_file():                              # как PyMax: вход действует — QR не просит
+            await self.qr_provider.show_qr("https://max.ru/:auth/track-1")
+            await asyncio.sleep(self.scan_after)
+            db.write_text("сессия")                       # как PyMax после входа
         await self.handlers["start"](self)
         await self.handlers["message"](Msg(9, 5, 7, "можно столик?", 1_800_000_030_000), self)
         await asyncio.sleep(3600)
@@ -222,3 +224,83 @@ def test_linked_session_reconnects_with_growing_pause_after_a_drop(fake_pymax, m
         await b.stop()
         return ok
     assert asyncio.run(go()) is True and len(starts) == 2                # упал один раз, подключился заново
+
+
+# ---------- MAX сам отозвал вход ----------
+# Было (журнал моста, декабрь 2026): мост сам просил у MAX новый код раз за разом, хотя их никто не видел, а карточке
+# до пяти минут отдавал уже просроченный. Теперь: один раз понял, записал «нужен вход» и ждёт человека.
+
+class RevokedClient(FakeWebClient):
+    """MAX отозвал вход: файл сессии на месте, но библиотека просит новый QR. Код никто не сканирует — он истекает."""
+    asked, lives = 0, 0.2
+
+    async def start(self):
+        RevokedClient.asked += 1
+        await self.qr_provider.show_qr(f"https://max.ru/:auth/again-{RevokedClient.asked}")
+        await asyncio.sleep(self.lives)
+        raise RuntimeError("QR authentication expired")
+
+
+@pytest.fixture
+def revoked(fake_pymax, monkeypatch):
+    M.consent("maxweb", 1, True)
+    d = M.svc_dir("maxweb")
+    M.write_private(d / "account.json", '{"connected": true, "who": "***"}')
+    (d / "work").mkdir(exist_ok=True)
+    (d / "work" / "session.db").write_text("сессия")
+    M.inbox_append(d, [{"id": "1", "chat": "5", "ts": 1_800_000_000, "from": "Анна К.", "text": "накопленное"}])
+    monkeypatch.setattr(sys.modules["pymax"], "WebClient", RevokedClient)
+    monkeypatch.setattr(maxweb.MaxWeb, "RETRY", (0.05, 0.05))
+    monkeypatch.setattr(RevokedClient, "asked", 0)
+    return d
+
+
+def test_revoked_login_is_noticed_once_and_bridge_stops_asking_for_codes(revoked, capfd):
+    async def go():
+        b = maxweb.MaxWeb(revoked)
+        await b.start()
+        await asyncio.sleep(0.8)                          # код истёк давно: раньше к этому времени было бы 3–4 запроса
+        asked, st = RevokedClient.asked, await b.status()
+        t0 = asyncio.get_running_loop().time()
+        with pytest.raises(RuntimeError, match="вход в MAX слетел"):
+            await b.chats()                               # чаты не ждут 30 секунд — ответ сразу и по делу
+        quick = asyncio.get_running_loop().time() - t0
+        kept = [x["text"] for x in (await b.inbox(0))["items"]]
+        again = maxweb.MaxWeb(revoked)                    # сервер перезапустился: кодов по-прежнему не просим
+        await again.start()
+        await asyncio.sleep(0.2)
+        await b.stop()
+        return asked, st, quick, kept, again.task
+    asked, st, quick, kept, task = asyncio.run(go())
+    assert asked == 1 and RevokedClient.asked == 1 and task is None
+    assert st["linked"] is False and st["ready"] is False and st["qr"] is False
+    assert M.link_state(revoked)["state"] == "login" and quick < 0.5
+    assert kept == ["накопленное"] and M.account("maxweb")["connected"]          # переписка и запись входа на месте
+    log = capfd.readouterr().err
+    assert log.count("MAX отозвал вход") == 1 and "maxweb inbox" not in log      # в журнале — одна строка
+
+
+def test_login_again_gives_a_live_code_each_time_and_clears_the_mark(revoked):
+    async def go():
+        b = maxweb.MaxWeb(revoked)
+        await b.start()
+        await asyncio.sleep(0.5)                          # «вход слетел», код истёк
+        first = await b.link()                            # человек нажал «Войти заново»
+        same = await b.link()                             # опрос карточки, пока код живой: тот же
+        await asyncio.sleep(0.4)
+        second = await b.link()                           # код истёк — сразу новый, а не просроченный
+        await asyncio.sleep(0.4)
+        sys.modules["pymax"].WebClient = FakeWebClient    # теперь код отсканируют
+        third = await b.link()
+        await asyncio.sleep(0.6)
+        done = await b.link()
+        st = await b.status()
+        names = [c["name"] for c in (await b.chats())["chats"]]
+        await b.stop()
+        return first, same, second, third, done, st, names
+    first, same, second, third, done, st, names = asyncio.run(go())
+    assert first == same == {"uri": "https://max.ru/:auth/again-2"}
+    assert second == {"uri": "https://max.ru/:auth/again-3"}
+    assert third == {"uri": "https://max.ru/:auth/track-1"} and done == {"linked": True}
+    assert st["linked"] and st["ready"] and "Анна К." in names
+    assert M.link_state(revoked) == {}                    # «нужен вход» снят

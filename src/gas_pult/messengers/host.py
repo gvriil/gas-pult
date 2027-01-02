@@ -31,9 +31,10 @@ class Host:
         """Мост не засыпает, пока канал подключён (владелец 25.12: «подключённый мост не засыпает через 600 с»): иначе
         сообщения, пришедшие во сне, доходят только при следующем запросе. Замер: WhatsApp ≈ 88 МБ, MAX ≈ 90 МБ
         (docs/MESSENGERS.md). ``GAS_MSG_IDLE`` в окружении возвращает сон по простою (проверки, тесты). Telegram через
-        вход агентов постоянной связи не держит — ему спать можно."""
+        вход агентов постоянной связи не держит — ему спать можно; слетевший вход держать тоже незачем."""
         acc = M.account(self.svc)
-        return not os.environ.get("GAS_MSG_IDLE") and bool(acc) and not acc.get("shared")
+        return (not os.environ.get("GAS_MSG_IDLE") and bool(acc) and not acc.get("shared")
+                and not M.login_lost(self.svc))
 
     async def handle(self, req: dict) -> dict:
         op = str(req.get("op") or "")
