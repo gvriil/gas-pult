@@ -527,7 +527,7 @@ def restart(self, b: dict):
     if role == "admin" and change and not mine:   # владелец 19.12: админ меняет поставщика у своих чатов, как участник
         raise PermissionError("админ меняет поставщика только у своих чатов")
     kw: dict = {}
-    if b.get("model"):
+    if b.get("model") is not None:                  # пустая строка — «Авто»: вернуть модель по умолчанию (T784)
         kw["model"] = str(b["model"])
     if b.get("effort") is not None:                 # усилие — у Codex и Antigravity применяется перезапуском окна
         kw["effort"] = str(b["effort"])

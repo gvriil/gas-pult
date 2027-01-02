@@ -254,7 +254,7 @@ async function apply(s, alias, name, effort, cur, force) {
   markSwitching(s, shown);
   try {
     const d = s.status === "stopped"
-      ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
+      ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, model: alias })
       : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
     unmarkSwitching();
     await refresh(); await openSession(d.id);

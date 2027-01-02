@@ -265,7 +265,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sinfo b { color: var(--text-secondary); font-weight: 500; }
   .sinfo .warn, .ctx.warn { color: var(--status-approval); }
   .sinfo .ctx { margin-left: 0; padding-right: 0; }
-  .ql { border: 0; background: none; padding: 0 2px; min-height: 44px; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-thickness: 1px; }   /* пунктир — видно, что нажимается: тост с датой сброса (T633) */
+  .ql { position: relative; border: 0; background: none; padding: 0 2px; min-height: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-thickness: 1px; }   /* пунктир — видно, что нажимается: тост с датой сброса (T633) */
+  .ql::after { content: ""; position: absolute; inset: -13px -4px; }   /* зона нажатия 44 px, не раздувая поле ввода (T788) */
   .qlims { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-variant-numeric: tabular-nums; } .qlims i { font-style: normal; opacity: .6; } .ql.warn { color: var(--status-approval); }
   .ctx .bar i { display: block; height: 100%; border-radius: 2px; background: var(--text-muted); }
   .ctx.warn { color: var(--status-approval); } .ctx.warn .bar i { background: var(--status-approval); }
@@ -418,6 +419,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act .actstop { position: relative; margin-left: auto; height: calc(30px * var(--fz, 1)); padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
   .act .actstop::after { content: ""; position: absolute; inset: -14px -8px 0; }       /* зона нажатия 44 px по высоте (вверх — снизу поле ввода), строка прежней высоты */
   #send[data-add], #sSend[data-add] { position: relative; }
+  #send.is-empty[data-add]::after { display: none; }   /* пустая кнопка не изображает активную (T788) */
   #send[data-add]::after, #sSend[data-add]::after { content: "+"; position: absolute; right: -5px; top: -5px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); font: 700 16px/18px sans-serif; text-align: center; }
   .act .actstop[hidden] { display: none; }
   @media (max-width: 480px) { .act[data-btn]:not([data-btn=""]) .actstop .lbl { display: none; } }   /* рядом с кнопкой действия — только значок: фраза статуса целиком */
@@ -1159,6 +1161,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); }
   .nav-q input:focus { outline: none; border-color: var(--border-focus); }
   .nav-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 12px; }
+  /* тень у края списка: видно, что ниже есть ещё строки (чаты не кажутся пропавшими; T789) */
+  .nav-list { background: linear-gradient(var(--bg-subtle) 30%, transparent) 0 0 / 100% 28px no-repeat local, linear-gradient(transparent, var(--bg-subtle) 70%) 0 100% / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.18), transparent) 0 0 / 100% 10px no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.18), transparent) 0 100% / 100% 10px no-repeat scroll; }
   .nav-sec { margin: 16px 10px 4px; font-size: calc(13px * var(--fz, 1)); font-weight: 600; color: var(--text-secondary); }   /* вариант А, владелец 21.11 */
   .nav-sec.fold { display: flex; align-items: center; gap: 4px; width: calc(100% - 20px); min-height: 32px; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
   .nav-sec.fold .nchev { width: 14px; height: 14px; color: var(--text-secondary); transition: transform .15s var(--ease-out); } .nav-sec.fold[aria-expanded="true"] .nchev { transform: rotate(90deg); }
@@ -3612,8 +3617,8 @@ async function refresh() {
         const sorted = [...sessions].sort(byChange);             // ждущие ответа (и пауза по расходу) — сверху
         const mine = (x) => meta?.role === "owner" && x.space;     // владельцу окна пространств — своей группой ниже
         morph($("sessionsView"), notifyCard() + (sessions.length ? `<div class="summary" data-tour="sessions">
-            ${n("dialog") ? `<span class="chip s-approval"><b>${n("dialog")}</b> ждут ответа</span>` : ""}
-            ${dev() ? `<span class="chip s-running"><b>${n("busy")}</b> работают</span><span class="chip"><b>${n("idle")}</b> свободны</span>${n("stopped") ? `<span class="chip"><b>${n("stopped")}</b> спят</span>` : ""}${costSummary()}` : ""}</div>`
+            ${n("dialog") ? `<span class="chip s-approval"><b>${n("dialog")}</b> ${vb(n("dialog"), "ждёт", "ждут")} ответа</span>` : ""}
+            ${dev() ? `<span class="chip s-running"><b>${n("busy")}</b> ${vb(n("busy"), "работает", "работают")}</span><span class="chip"><b>${n("idle")}</b> свободны</span>${n("stopped") ? `<span class="chip"><b>${n("stopped")}</b> ${vb(n("stopped"), "спит", "спят")}</span>` : ""}${costSummary()}` : ""}</div>`
             + pinGroups(sorted.filter((x) => !mine(x)), card) : '<div class="empty" data-tour="sessions">Чатов с Claude пока нет — нажмите «Новый чат».</div>') + spacesGroup(sorted.filter(mine)) + scnEntry());
       }
       if (homeView === "sessions" && projMode()) {
@@ -3719,17 +3724,18 @@ const projOn = () => !!meta?.projects_ui && !FOCUS;   // и в простран�
 const projMode = () => projOn() && homeMode === "projects";
 const projOf = (id) => [...projData?.projects || [], ...projData?.space_projects || [], ...projData?.orphans || []].find((p) => p.id === id);   // и проекты пространств
 function setMode(m) { homeMode = m; store("homeMode", m); if (m !== "projects") proj = null; }
+function vb(n, one, many) { return n % 10 === 1 && n % 100 !== 11 ? one : many; }   // T786
 const chatWord = (n) => { const f = agoPlural(n); return n + " " + (f === "one" ? "чат" : f === "few" ? "чата" : "чатов"); };
 const msgWord = (n) => { const f = agoPlural(n); return n + " " + (f === "one" ? "сообщение" : f === "few" ? "сообщения" : "сообщений"); };
 const agoAt = (ts) => ts ? `<span class="ago" data-ago="${esc(ts)}">${esc(agoLabel({ ago: ts }, nowSec()))}</span>` : "";
 function projCard(p) {
-  const wait = p.waiting ? `<span class="chip s-approval"><span class="sdot s-approval"></span>${p.waiting} ждут ответа</span>` : "";
-  const busy = p.busy ? `<span class="chip s-running">${p.busy} работают</span>` : "";
+  const wait = p.waiting ? `<span class="chip s-approval"><span class="sdot s-approval"></span>${p.waiting} ${vb(p.waiting, "ждёт", "ждут")} ответа</span>` : "";
+  const busy = p.busy ? `<span class="chip s-running">${p.busy} ${vb(p.busy, "работает", "работают")}</span>` : "";
   return `<div class="card projc${p.waiting ? " s-approval" : ""}" data-proj="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(p.name)}">
     <div class="row">${ic(p.origin?.startsWith("module:") ? "puzzle" : "folder")}<div class="ctext"><div class="name">${pinMark(p)}${esc(p.name)}</div>
       <div class="meta">${p.last_window ? esc(p.last_window) + (p.last_title ? " · «" + esc(p.last_title) + "»" : "") : p.last_title ? "«" + esc(p.last_title) + "»" : p.chats || p.windows ? "чат без названия" : "нет чатов"}</div></div>${agoAt(p.last)}
       <button class="kebab" data-proj-more="${esc(p.id)}" aria-label="Действия с проектом">${ic("more")}</button></div>
-    <div class="cfoot">${wait}${busy}<span class="chip">${esc(chatWord(p.chats))}</span>${p.windows && dev() ? `<span class="chip">окон: ${p.windows}</span>` : ""}
+    <div class="cfoot">${wait}${busy}<span class="chip">${esc(chatWord(p.chats))}</span>
       <span class="chip space" title="папка проекта">${ic("folder")}${esc(p.folder)}${p.paths?.length ? " +" + p.paths.length : ""}</span></div></div>`;
 }
 function projMatch(p, q) {
