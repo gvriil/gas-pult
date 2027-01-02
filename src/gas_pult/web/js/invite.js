@@ -51,7 +51,7 @@ export function inviteForm(list) {
 }
 
 // Готово: отправить ссылку. Текст — без кода и инструкций: «нажмите ссылку — и вы внутри».
-function inviteSend(r, who, title) {
+export function inviteSend(r, who, title) {
   const link = location.origin + r.path;
   const text = `${who === "Гость" ? "Здравствуйте" : who}, вот ваш помощник: нажмите ссылку — и вы внутри.`;
   const share = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(text);

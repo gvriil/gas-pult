@@ -14,7 +14,7 @@
 
 import urllib.parse
 
-from gas_pult import mcp, space_agy, space_codex, space_files, space_mcp, space_remind, spaces, tenants
+from gas_pult import adminlog, mcp, space_agy, space_codex, space_files, space_mcp, space_remind, spaces, tenants
 from gas_pult.routes import consent
 
 
@@ -174,8 +174,73 @@ def space_codex_login(self, b: dict):
     return {"id": spaces.wid_of(slug, space_codex.login_window(slug))}
 
 
+# ---------- мастер пространства (space_setup.py, владелец 26.12) — всё только владельцу (access.OWNER_ONLY) ----------
+def setup_get(self, q: dict):
+    """GET /api/spaces/setup — мастер пространства: шаблоны, инструменты, поставщики и ход (``space`` — одного)"""
+    m = self.panel.space_setup
+    if q.get("space"):
+        if not (j := m.job(tenants.check_slug(q["space"]))):
+            raise LookupError("мастер это пространство не создавал")
+        return {"job": j}
+    return {"enabled": tenants.enabled(), "templates": m.templates(), "jobs": m.jobs(), **m.catalog()}
+
+
+def setup_health(self, q: dict):
+    """GET /api/spaces/health — готовность пространства ``space``: что установлено, настроено и требует входа"""
+    return self.panel.space_setup.health(str(q.get("space") or ""))
+
+
+def setup_plan(self, b: dict):
+    """POST /api/spaces/setup/plan — предпросмотр: что будет создано, без изменений; ``like`` — настройки по образцу"""
+    m = self.panel.space_setup
+    return {"like": m.like(str(b["like"]))} if b.get("like") else m.plan(b)
+
+
+def setup_start(self, b: dict):
+    """POST /api/spaces/setup/start — создать пространство по настройкам мастера; ход — в GET /api/spaces/setup"""
+    j = self.panel.space_setup.start(b)
+    adminlog.log(self.who()[2], "space_create", by=self.who()[2], space=j["slug"], template=j["opts"]["template"],
+                 providers=j["opts"]["providers"], budget=j["opts"]["budget"])
+    return {"job": j}
+
+
+def setup_retry(self, b: dict):
+    """POST /api/spaces/setup/retry — повторить шаг ``step`` (или с первого незавершённого) без создания заново"""
+    return {"job": self.panel.space_setup.retry(str(b.get("space") or ""), str(b.get("step") or ""))}
+
+
+def setup_invite(self, b: dict):
+    """POST /api/spaces/setup/invite — приглашение человеку, чья карточка создана мастером: ссылка, код и QR"""
+    return self.panel.space_setup.invite(str(b.get("space") or ""), str(b.get("ttl") or "7d"), int(b.get("uses", 3)),
+                                         by=self.terms_uid())
+
+
+def setup_template(self, b: dict):
+    """POST /api/spaces/setup/template — сохранить свой шаблон (``title`` и настройки) или удалить (``drop`` — id)"""
+    m = self.panel.space_setup
+    if b.get("drop"):
+        m.drop_template(str(b["drop"]))
+    else:
+        m.save_template(str(b.get("title") or ""), b.get("opts") or {})
+    return {"templates": m.templates()}
+
+
+def space_backup(self, b: dict):
+    """POST /api/spaces/backup — резервная копия пространства на сервере"""
+    r = self.panel.space_setup.backup(str(b.get("space") or ""))
+    adminlog.log(self.who()[2], "space_backup", by=self.who()[2], space=str(b.get("space")))
+    return r
+
+
+def space_archive(self, b: dict):
+    """POST /api/spaces/archive — в архив: копия и перенос в корзину сервера; ``confirm`` — имя пространства"""
+    r = self.panel.space_setup.archive(str(b.get("space") or ""), str(b.get("confirm") or ""))
+    adminlog.log(self.who()[2], "space_archive", by=self.who()[2], space=str(b.get("space")))
+    return r
+
+
 GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,
-       "/api/space/models": space_models_get}
+       "/api/space/models": space_models_get, "/api/spaces/setup": setup_get, "/api/spaces/health": setup_health}
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
 POST_RAW = {"/api/space/upload": space_upload}
 POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_close, "/api/space/resume": space_resume,
@@ -183,6 +248,10 @@ POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_clo
         "/api/space/restore": space_restore,
         "/api/space/task": space_task,
         "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login,
-        "/api/space/codex/login": space_codex_login}
+        "/api/space/codex/login": space_codex_login,
+        "/api/spaces/setup/plan": setup_plan, "/api/spaces/setup/start": setup_start,
+        "/api/spaces/setup/retry": setup_retry, "/api/spaces/setup/invite": setup_invite,
+        "/api/spaces/setup/template": setup_template, "/api/spaces/backup": space_backup,
+        "/api/spaces/archive": space_archive}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
 POST_W = {"/api/space/connect": space_connect}

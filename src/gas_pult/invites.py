@@ -128,10 +128,11 @@ def norm_short(code: str) -> str:
 
 
 def new(tenant: str, role: str = "member", ttl: int = TTL, by: int | None = None, uid: int | None = None,
-        uses: int = 1, access: int = 0, plan: str = "", name: str | None = None) -> dict:
+        uses: int = 1, access: int = 0, plan: str = "", name: str | None = None, person: bool = False) -> dict:
     """Новое приглашение: {code, short, hint}. Коды показываются один раз — в файле только хеши.
 
-    ``uid`` — ссылка для входа на другое устройство уже существующего человека (а не новый тестировщик).
+    ``uid`` — ссылка для входа на другое устройство уже существующего человека (а не новый тестировщик); ``person`` —
+    это первое приглашение человеку, чья карточка заведена заранее (мастер пространства): «Здравствуйте, <имя>!».
     ``uses`` — сколько входов (0 — без лимита до конца срока), ``access`` — дней доступа человека (0 — бессрочно),
     ``plan`` — пометка подписки."""
     tenant = tenants.check_slug(tenant)
@@ -155,7 +156,8 @@ def new(tenant: str, role: str = "member", ttl: int = TTL, by: int | None = None
                        "uses": int(uses), "n": 0, **({"access": int(access)} if access else {}),
                        **({"plan": plan} if plan else {}),
                        **({"name": n} if (n := " ".join(str(name or "").split())[:60]) else {}),
-                       **({"by": int(by)} if by else {}), **({"uid": int(uid)} if uid is not None else {})}
+                       **({"by": int(by)} if by else {}), **({"uid": int(uid)} if uid is not None else {}),
+                       **({"person": True} if person and uid is not None else {})}
         _save(d)
     return {"code": code, "short": short, "hint": code[:HINT]}
 
