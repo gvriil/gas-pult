@@ -192,7 +192,7 @@ async function ownerOpen(s) {
   const real = models("claude").filter((m) => m.alias);
   if (!provs.length || provs.find((x) => x.id === "claude")?.usable !== false) {
     profiles.push({ id: "claude", title: "Claude", group: "subscription", efforts: CLAUDE_EFFORTS,
-      models: real.map((m) => ({ alias: m.alias, name: m.name.charAt(0).toUpperCase() + m.name.slice(1), sub: m.sub })) });
+      models: [{ alias: "", name: "Авто", sub: "модель по умолчанию" }, ...real.map((m) => ({ alias: m.alias, name: m.name.charAt(0).toUpperCase() + m.name.slice(1), sub: m.sub }))] });   // T775: вернуть чат на авто можно
   }
   for (const x of execs) {
     if (!AGENTS.includes(x.id) || !x.usable) continue;

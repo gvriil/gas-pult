@@ -24,7 +24,7 @@ function sessionSheet(id) {
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
     // телефон: «Экран», «Задачи» и «Входящие» из шапки чата — сюда (T332)
     ...(matchMedia("(max-width: 520px)").matches && !FOCUS ? [
-      ...($("screenBtn") && !$("screenBtn").hidden ? [{ label: "Показать экран терминала", icon: "term", run: () => $("screenBtn").click() }] : []),
+      ...($("screenBtn") && !$("screenBtn").hidden && !(cleanTop() && dev() && tab === "chat") ? [{ label: "Показать экран терминала", icon: "term", run: () => $("screenBtn").click() }] : []),
       ...($("tasksTop") && !$("tasksTop").hidden ? [{ label: "Открыть задачи", icon: "tasks", run: () => $("tasksTop").click() }] : []),
       ...($("inboxBtn") ? [{ label: "Открыть входящие", icon: "bell", run: () => $("inboxBtn").click() }] : []),
       { label: "Изменить тему и размер текста…", icon: "settings", run: () => ACTIONS.ease() }] : []),
