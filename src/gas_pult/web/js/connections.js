@@ -173,7 +173,7 @@ const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" d
 // Недоступная плитка человеку (не владельцу): «Попросить администратора» — запрос уходит владельцу через отзыв (T547)
 const askBtn = (title) => meta?.role && !["owner", "viewer"].includes(meta.role) && !FOCUS
   ? `<button class="btn ghost sm" type="button" data-askadm="${esc(title)}">${LANG === "en" ? "Ask the administrator" : "Попросить администратора"}</button>` : "";
-const off = (title, about, hay, id) => `<div class="tile cn-off"${askBtn(title) ? "" : ' aria-disabled="true"'} data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small>${askBtn(title)}</div>`;
+const off = (title, about, hay, id) => `<div class="tile cn-off" aria-disabled="true" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small>${askBtn(title)}</div>`;
 export function appleGroup(d) {
   if (d.focus || meta?.role === "viewer") return "";
   const owner = meta?.role === "owner" && !meta?.space, mac = (title, about, hay, id) => owner
@@ -198,7 +198,7 @@ export function goTiles(id, d) {
     meta?.space && CHAN() ? entry("mailbox", "Почта: Gmail, Яндекс, Mail.ru", "адрес и пароль приложения; помощник читает письма, отправка — после «Да»", "почта gmail google яндекс yandex mail.ru мейл письма ящик") : ""].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
-    `<div class="tile cn-off"${askBtn("Диск и документы") ? "" : ' aria-disabled="true"'} data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
+    `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
   if (id === "dev" && meta?.space && meta?.role !== "viewer") return entry("smcp", "Серверы пространства", "GitHub, Linear, поиск, свой сервер — ключи хранятся у пространства", "mcp github linear сервер");
   if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
   if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
