@@ -1211,7 +1211,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .pop { position: fixed; z-index: 45; min-width: 200px; max-width: min(290px, calc(100vw - 16px)); max-height: min(70vh, 460px); overflow-y: auto; padding: 6px; border-radius: var(--radius-md);
          background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: 0 8px 28px rgba(0,0,0,.18); animation: popin .12s var(--ease-out); }
   @keyframes popin { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
-  .pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
+  .pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
                 background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-align: left; cursor: pointer; }
   .pop button small { display: block; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); line-height: 1.3; }
   .pop button .i { color: var(--text-secondary); flex: none; } .pop button:hover, .pop button:focus-visible { background: var(--bg-subtle); outline: none; }
@@ -2373,7 +2373,8 @@ function overTop() {
 // (на escTop смотрят и разделы со своим Esc: js/hub.js, js/overview.js, js/users.js). Меню, картинку и поиск закрывают их обработчики.
 let escTop = null;
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") escTop = document.querySelector("body > .pop, body > .lb, body > .pal-bg") || [...document.querySelectorAll(".sheet-bg, .brief-bg, .bd-bg, .sys-bg")].at(-1);
+  if (e.key === "Escape") { const ot = overTop();   // T768: сверху «Обзор», «Люди» или «Мессенджер» — Esc закрывает их сами, окно под ними не трогаем
+    escTop = document.querySelector("body > .pop, body > .lb, body > .pal-bg") || (ot?.matches(".hub-bg, .ov-bg, .us-bg, .dv-bg") ? null : [...document.querySelectorAll(".sheet-bg, .brief-bg, .bd-bg, .sys-bg")].at(-1)); }
 }, true);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && escTop?.isConnected && !escTop.matches(".pop, .lb, .pal-bg, [data-esc-own]")) escTop.remove();

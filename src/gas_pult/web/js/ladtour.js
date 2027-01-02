@@ -11,8 +11,8 @@ const STEPS = [
   { sel: "#sAsk .ask, #sAsk .s-ask, #sAsk:not(:empty)", ru: ["Ваше «да» — одним нажатием",
     "Когда помощнику нужно разрешение, появится такая карточка. Нажмите «Да» — и он продолжит."],
     en: ["Your “yes” in one tap", "When the assistant needs permission, a card like this appears. Tap “Yes” and it carries on."] },
-  { sel: "#sSecs:not([hidden])", ru: ["Частые задачи", "Разделы с готовыми задачами. Нажмите — помощник начнёт сам."],
-    en: ["Common tasks", "Sections with ready-made tasks. Tap one and the assistant starts."] },
+  { sel: "#sSecs:not([hidden])", ru: ["Частые задачи", "Разделы с готовыми задачами. Выберите готовый пример и отправьте."],
+    en: ["Common tasks", "Sections with ready-made tasks. Pick a ready example and send it."] },
   { sel: "#sSet", ru: ["Настройки", "Почта, мессенджеры, тема и язык — здесь."],
     en: ["Settings", "Email, messengers, theme and language live here."] },
   { home: true, ru: ["Добавьте Лагоду на экран «Домой»", "Так приложение не потеряется: откроется одним касанием, как любое другое."],
@@ -36,7 +36,7 @@ const CSS = `
 .lt-row .n { margin-right: auto; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .lt-card .btn { width: auto; margin: 0; }
 .lt-tabs { display: flex; gap: 6px; margin: 0 0 12px; }
-.lt-tabs button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background: transparent;
+.lt-tabs button { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background: transparent;
   color: var(--text-secondary); font-weight: 500; }
 .lt-tabs button[aria-pressed="true"] { color: var(--text-primary); border-color: var(--text-secondary); }
 .lt-how { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 6px; margin: 0 0 12px; }
