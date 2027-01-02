@@ -43,4 +43,5 @@ def test_review_fixes():
     c = INDEX[INDEX.index("async function loadContent() {"):INDEX.index("// Экран — контрастный терминал")]
     assert c.index('else part("cards")') < c.index("renderChat(true)")      # причина — под перепиской, а не вместо
     assert "Чат не проснулся" not in c[c.index("} catch (e) {"):]               # неё: сообщения видны (17.12)
-    assert "Убрать все спящие (" in INDEX and "</b> спят</span>" in INDEX and 'label: "Продолжить", sub' not in INDEX
+    assert "Убрать все спящие (" in INDEX and 'label: "Продолжить", sub' not in INDEX
+    assert '${vb(n("stopped"), "спит", "спят")}</span>' in INDEX
