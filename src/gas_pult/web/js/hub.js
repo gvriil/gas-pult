@@ -953,8 +953,10 @@ function openCard(eid) {
       <input id="hubVal" placeholder="${esc(tr("hub.card.addr", "+79990000000, @ник или почта"))}" aria-label="${esc(tr("hub.card.addr_lbl", "Адрес"))}">
       <button type="button" class="btn sm" data-addch="${esc(e.id)}">${esc(tr("hub.card.add", "Добавить канал"))}</button>
     </div>
+    <div class="hub-merge" data-ebox hidden></div>
     <div class="hub-card-foot">
       <button type="button" class="btn ghost sm" data-arch="${esc(e.id)}">${ic("archive", "s16")}${esc(tr("hub.card.archive", "В архив"))}</button>
+      <button type="button" class="btn ghost sm" style="color:var(--status-danger)" data-erase="${esc(e.id)}">${esc(tr("hub.card.erase", "Стереть навсегда…"))}</button>
       <button type="button" class="btn ghost sm" data-cclose>${esc(tr("hub.close", "Закрыть"))}</button>
     </div>
   </div>`;
@@ -971,6 +973,7 @@ function openCard(eid) {
     }
     const u = t.closest("[data-unlink]");
     if (u) return confirmAsk(tr("hub.card.unlink.ask", "Отвязать и убрать канал? Переписка и история останутся, чат снова станет не привязанным."), () => post("/api/hub/channel", { act: "unlink", cid: u.dataset.unlink }, () => { view(e.id); openCard(e.id); }));
+    const er = t.closest("[data-erase]"); if (er) return erasePreview(er.dataset.erase, sh.querySelector("[data-ebox]"));
     const ar = t.closest("[data-arch]");
     if (ar) return confirmAsk(tr("hub.card.archive.ask", "Убрать человека в архив? Переписка и каналы останутся."), () => {
       closeCard();
@@ -1062,6 +1065,7 @@ function openPlusMenu(btn) {
     { label: tr("hub.new.person", "Новый человек"), icon: "compose", run: () => newForm("human") },
     { label: tr("hub.imp.title", "Импорт контактов"), icon: "down", run: () => importView() },
     { label: tr("hub.match.menu", "Объединить контакты"), sub: tr("hub.match.sub", "Один человек в разных каналах"), icon: "team", run: () => part("hubmatch").then((m) => m.open()) },
+    ...(S?.erased ? [{ label: tr("hub.erase.list", "Стёртые контакты") + " · " + S.erased, icon: "trash", run: () => erasedView() }] : []),
   ];
   if (typeof popMenu === "function") popMenu(btn, items);
 }
@@ -1333,6 +1337,48 @@ async function mergePreview(into, other, box) {        // предпросмот
     box.querySelector("[data-mdo]").onclick = () => post("/api/hub/merge", { act: "merge", into, id: other, confirmed: true }, () => { view(into); openCard(into); });
     box.querySelector("[data-mno]").onclick = () => openCard(into);
   } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); }
+}
+
+// Стереть человека насовсем (право на удаление, GDPR ст. 17): только этой кнопкой. Предпросмотр → «Стереть навсегда» →
+// копия для отката → «Вернуть» или «Стереть копию» (сама копия — тоже данные человека, пульт её по сроку не удаляет).
+async function erasePreview(eid, box) {
+  try {
+    const pv = await api("/api/hub/entity", { act: "erase_preview", id: eid }), n = pv.counts || {};
+    box.hidden = false;
+    box.innerHTML = `<b>${esc(tr("hub.erase.q", "Стереть «{n}» навсегда?", { n: pv.entity.name }))}</b>
+      <ul>${pv.also.map((x) => `<li>${esc(tr("hub.erase.also", "объединённая запись «{n}»", { n: x.name }))}</li>`).join("")}${pv.channels.map((c) => `<li>${esc(svcTitle(c.svc))}${c.value ? " · " + esc(c.value) : ""}${c.chat ? " · " + esc(tr("hub.ch.chat", "чат")) : ""}</li>`).join("")}
+      <li>${esc(tr("hub.erase.counts", "записей журнала: {j}, признаков для объединения: {s}", { j: n.journal || 0, s: n.signals || 0 }))}</li></ul>
+      <span class="hub-note" style="padding:0">${esc(pv.backup)}<br>${esc(tr("hub.erase.outside", "Не затрагивается: Входящие и история мессенджеров, задачи, уже отправленные сообщения."))}</span>
+      <div class="acts"><button type="button" class="btn sm" style="background:var(--status-danger)" data-edo>${esc(tr("hub.erase.do", "Стереть навсегда"))}</button> <button type="button" class="btn ghost sm" data-eno>${esc(tr("hub.erase.no", "Не надо"))}</button></div>`;
+    box.querySelector("[data-eno]").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+    box.querySelector("[data-edo]").onclick = () => confirmAsk(tr("hub.erase.ask", "Стереть насовсем «{n}»? Копия для отката сохранится.", { n: pv.entity.name }), () => {
+      closeCard();
+      return post("/api/hub/entity", { act: "erase", id: eid, confirmed: true }, (r) => {
+        sel = null;
+        bg.classList.remove("hub-pick");
+        const v = bg.querySelector(".hub-view");
+        v.innerHTML = `<div class="hub-note">${esc(tr("hub.erase.done", "Стёрто. Копия сохранена: вернуть можно сейчас или позже из «Стёртые контакты»."))}
+          <div class="acts"><button type="button" class="btn sm" data-eback>${esc(tr("hub.erase.undo", "Вернуть"))}</button></div></div>`;
+        v.querySelector("[data-eback]").onclick = () => post("/api/hub/entity", { act: "erase_restore", backup: r.backup, confirmed: true }, (b) => { if (b?.id) view(b.id); });
+      });
+    });
+  } catch (e) { toast(e.message, 5000); }
+}
+
+async function erasedView() {                           // копии стёртого: вернуть или стереть окончательно
+  saveCurrentState();
+  gen++;
+  manualVia = null;
+  sel = null; bg.classList.add("hub-pick"); paintList();
+  const v = bg.querySelector(".hub-view");
+  const head = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.erase.list", "Стёртые контакты"))}</b></span></div>`;
+  let d; try { d = await api("/api/hub/entity", { act: "erased" }); } catch (e) { v.innerHTML = head + `<div class="hub-note">${esc(e.message)}</div>`; return; }
+  const when = (ts) => ts ? new Date(ts * 1000).toLocaleString(langNow() === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  v.innerHTML = head + `<div class="hub-feed"><div class="hub-note" style="padding:0 0 8px">${esc(tr("hub.erase.list_note", "Копия лежит, пока вы сами её не сотрёте. «Стереть копию» — вернуть человека будет нельзя."))}</div>
+    ${(d.items || []).map((x) => `<div class="hub-merge"><b>${esc(x.name)}</b> <span class="hub-note" style="padding:0">${esc(when(x.at))} · ${esc(tr("hub.erase.n", "каналов: {n}", { n: x.counts.channels }))}</span>
+      <div class="acts"><button type="button" class="btn sm" data-eback="${esc(x.id)}">${esc(tr("hub.erase.undo", "Вернуть"))}</button> <button type="button" class="btn ghost sm" style="color:var(--status-danger)" data-epurge="${esc(x.id)}">${esc(tr("hub.erase.purge", "Стереть копию"))}</button></div></div>`).join("") || `<div class="hub-note">${esc(tr("hub.erase.empty", "Копий нет."))}</div>`}</div>`;
+  v.querySelectorAll("[data-eback]").forEach((b) => { b.onclick = () => post("/api/hub/entity", { act: "erase_restore", backup: b.dataset.eback, confirmed: true }, (r) => { if (r?.id) view(r.id); else erasedView(); }); });
+  v.querySelectorAll("[data-epurge]").forEach((b) => { b.onclick = () => confirmAsk(tr("hub.erase.purge.ask", "Стереть копию окончательно? Вернуть человека после этого будет нельзя."), () => post("/api/hub/entity", { act: "erase_purge", backup: b.dataset.epurge, confirmed: true }, () => erasedView())); });
 }
 
 async function importView() {                           // импорт галочками: пульт показывает, человек отмечает

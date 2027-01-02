@@ -42,7 +42,8 @@ def hub_get(self, q: dict):
         return {"enabled": True, "lights": lights, "people": [e for e in ents if e["kind"] == "human"],
                 "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:300],
                 "suggest": feed.suggest([c for c in free if c["kind"] == "user"], ents),
-                "merge_suggest": hub.merge_suggest(), "boxes": feed.mail_boxes(), **hub.marks()}
+                "merge_suggest": hub.merge_suggest(), "erased": hub.erased_count(),
+                "boxes": feed.mail_boxes(), **hub.marks()}
 
 
 def hub_feed(self, q: dict):
@@ -261,7 +262,7 @@ def hub_send_state(self, q: dict):
 
 
 def hub_entity(self, b: dict):
-    """POST /api/hub/entity — завести человека или агента, переименовать, в архив и обратно (act, id, kind, name)"""
+    """POST /api/hub/entity — завести, править, в архив, стереть насовсем с копией для отката (act, id)"""
     _need(self)
     with scope(self):
         hub, act = _hub(), str(b.get("act") or "create")
@@ -272,7 +273,19 @@ def hub_entity(self, b: dict):
             return hub.edit_entity(eid, b.get("name"), b.get("note"))
         if act in ("archive", "restore"):
             return hub.edit_entity(eid, archived=act == "archive")
-        raise ValueError("действие: create, edit, archive, restore")
+        # стереть насовсем (GDPR, ст. 17): только по кнопке человека; предпросмотр, копия для отката, «стереть копию»
+        if act == "erase_preview":
+            return hub.erase_preview(eid)
+        if act == "erase":
+            return hub.erase(eid, confirmed=b.get("confirmed") is True)
+        if act == "erased":
+            return {"items": hub.erased()}
+        if act == "erase_restore":
+            return hub.erase_restore(str(b.get("backup") or ""), confirmed=b.get("confirmed") is True)
+        if act == "erase_purge":
+            return hub.erase_purge(str(b.get("backup") or ""), confirmed=b.get("confirmed") is True)
+        raise ValueError("действие: create, edit, archive, restore, erase_preview, erase, erased, erase_restore, "
+                         "erase_purge")
 
 
 def hub_mark(self, b: dict):

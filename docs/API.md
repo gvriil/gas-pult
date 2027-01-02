@@ -2642,8 +2642,8 @@
 ### `POST /api/hub/entity`
 
 - Кто: участник и выше
-- Что делает: завести человека или агента, переименовать, в архив и обратно (act, id, kind, name)
-- Вход: `id`, `name`, `note`, `act`, `kind` · выход: —
+- Что делает: завести, править, в архив, стереть насовсем с копией для отката (act, id)
+- Вход: `id`, `name`, `note`, `act`, `kind`, `confirmed`, `backup` · выход: `items`
 
 ### `GET /api/inbox/chat`
 
@@ -2727,7 +2727,7 @@
 
 - Кто: участник и выше
 - Что делает: «Мессенджер»: огоньки каналов, люди и агенты, чаты без привязки, подсказки (только чтение)
-- Вход: `probe` · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`, `merge_suggest`, `boxes`
+- Вход: `probe` · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`, `merge_suggest`, `erased`, `boxes`
 
 ### `POST /api/codex/model`
 

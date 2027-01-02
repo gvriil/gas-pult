@@ -454,6 +454,196 @@ class Hub:
         with self._db() as c:
             return {(r["a"], r["b"]) for r in c.execute("SELECT a, b FROM distinct_pairs")}
 
+    # ---------- стереть человека насовсем: только по кнопке человека, с предпросмотром и копией для отката ----------
+    # Право на удаление (GDPR, ст. 17). Автоматически не стираем ничего (правило 25.11): предпросмотр → «Стереть» с
+    # подтверждением → перед удалением рядом ложится копия стираемых строк (``<база>.erased/``, 0600) → «Вернуть» кладёт
+    # строки обратно. Сама копия — тоже данные человека: она живёт, пока человек отдельным нажатием не сотрёт её
+    # окончательно («Стереть копию»); сроком пульт её сам не удаляет. В журнале остаётся строка «erase» без имени и без
+    # адресов: что стёрто (число каналов, записей) и когда.
+    # Таблицы с полем ``entity_id``, добавленные поздними версиями схемы: стирание убирает и их. Новая такая таблица (с
+    # адресатом, чатом, адресом) — сюда, иначе она переживёт стирание. Нет таблицы в базе — пропускаем.
+    BY_ENTITY = ("sends",)
+
+    @property
+    def _bak(self) -> Path:
+        return self.path.with_name(self.path.name + ".erased")
+
+    @staticmethod
+    def _chat_keys(chans: list[dict]) -> set[str]:
+        return {f"{x['svc']}|{x['chat']}" for x in chans if x["chat"]}
+
+    def _collect(self, c, eid: str) -> dict:
+        """Все строки базы, где есть этот человек: он сам и объединённые в него записи, их каналы (в том числе
+        закрытые), связь с пользователем, журнал, признаки для объединения и пары «разные люди»."""
+        ents = [dict(r) for r in c.execute("SELECT * FROM entities WHERE id=? OR merged_into=?", (eid, eid))]
+        if not any(e["id"] == eid for e in ents):
+            raise LookupError("такого человека или агента нет")
+        ids = [e["id"] for e in ents]
+        ph = ",".join("?" * len(ids))
+        chans = [dict(r) for r in c.execute(f"SELECT * FROM channels WHERE entity_id IN ({ph})", ids)]
+        links = [dict(r) for r in c.execute(f"SELECT * FROM user_links WHERE entity_id IN ({ph})", ids)]
+        jr = [dict(r) for r in c.execute(f"SELECT * FROM journal WHERE entity_id IN ({ph}) OR note IN ({ph})",
+                                         ids + ids)]
+        chats = {(x["svc"], x["chat"]) for x in chans if x["chat"]}
+        vals = {str(x["value"]).strip().lower() for x in chans if x["value"]}
+        sig = [dict(r) for r in c.execute("SELECT * FROM signals")
+               if (r["svc"], r["chat"]) in chats or str(r["chat"]).strip().lower() in vals
+               or (r["kind"] in ("phone", "email") and str(r["value"]).strip().lower() in vals)]
+        keys = self._chat_keys(chans)
+        pairs = [dict(r) for r in c.execute("SELECT * FROM distinct_pairs") if r["a"] in keys or r["b"] in keys]
+        out = {"entities": ents, "channels": chans, "user_links": links, "journal": jr, "signals": sig,
+               "distinct_pairs": pairs}
+        for table in self.BY_ENTITY:                       # таблицы поздних версий схемы: есть не у каждой базы
+            have = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+            out[table] = [dict(r) for r in c.execute(f"SELECT * FROM {table} WHERE entity_id IN ({ph})", ids)] \
+                if have else []
+        return out
+
+    def erase_preview(self, eid: str) -> dict:
+        """Что сотрётся (без стирания): сам человек, объединённые в него записи, каналы с адресами, число записей."""
+        with self._db() as c:
+            d = self._collect(c, eid)
+        me = next(e for e in d["entities"] if e["id"] == eid)
+        return {"entity": {"id": eid, "name": me["name"], "kind": me["kind"]},
+                "also": [{"id": e["id"], "name": e["name"]} for e in d["entities"] if e["id"] != eid],
+                "channels": [{"svc": x["svc"], "value": x["value"], "chat": bool(x["chat"]),
+                              "closed": bool(x["closed"])} for x in d["channels"]],
+                "counts": {k: len(v) for k, v in d.items()},
+                "outside": ["Входящие и история мессенджеров (стирается отдельно: «Стереть историю» у моста)",
+                            "задачи и контакты в задачах", "уже отправленные письма и сообщения"],
+                "backup": "Перед стиранием рядом сохранится копия; «Вернуть» кладёт всё обратно. Копия — тоже данные "
+                          "человека: сотрите её окончательно кнопкой «Стереть копию»."}
+
+    def erase(self, eid: str, confirmed: bool = False) -> dict:
+        """Стереть насовсем — только после подтверждения человека. Сначала копия на диск (не записалась — ничего не
+        стираем), потом удаление одной транзакцией. Возвращает ``{"backup": id, "counts": …}``."""
+        import json
+
+        if not confirmed:
+            raise PermissionError("стирает человек: подтвердите")
+        with self._db() as c:
+            d = self._collect(c, eid)
+            bid = time.strftime("%Y%m%d-%H%M%S") + "-" + eid
+            self._bak.mkdir(parents=True, exist_ok=True, mode=0o700)
+            f = self._bak / (bid + ".json")
+            tmp = f.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as h:
+                json.dump({"v": 1, "at": time.time(), "eid": eid, **d}, h, ensure_ascii=False)
+                h.flush()
+                os.fsync(h.fileno())
+            os.replace(tmp, f)
+            ids = [e["id"] for e in d["entities"]]
+            ph = ",".join("?" * len(ids))
+            c.execute("BEGIN")
+            try:
+                c.executemany("DELETE FROM signals WHERE n=?", [(x["n"],) for x in d["signals"]])
+                c.executemany("DELETE FROM distinct_pairs WHERE a=? AND b=?",
+                              [(x["a"], x["b"]) for x in d["distinct_pairs"]])
+                c.executemany("DELETE FROM journal WHERE n=?", [(x["n"],) for x in d["journal"]])
+                for table in self.BY_ENTITY:
+                    if d[table]:
+                        c.execute(f"DELETE FROM {table} WHERE entity_id IN ({ph})", ids)
+                c.execute(f"DELETE FROM user_links WHERE entity_id IN ({ph})", ids)
+                c.execute(f"DELETE FROM channels WHERE entity_id IN ({ph})", ids)
+                c.execute(f"DELETE FROM entities WHERE id IN ({ph})", ids)
+                self._log(c, "erase", eid, note=f"{len(d['channels'])} кан., {len(d['journal'])} зап., "
+                                                f"{len(d['signals'])} призн.")
+                c.execute("COMMIT")
+            except Exception:
+                c.execute("ROLLBACK")
+                f.unlink(missing_ok=True)
+                raise
+        return {"backup": bid, "counts": {k: len(v) for k, v in d.items()}}
+
+    def _backup_path(self, bid: str) -> Path:
+        if not re.fullmatch(r"\d{8}-\d{6}-e-[0-9a-f]{10}", str(bid or "")):
+            raise ValueError("нет такой копии")
+        f = self._bak / (bid + ".json")
+        if not f.is_file():
+            raise LookupError("такой копии нет: её уже вернули или стёрли")
+        return f
+
+    def erased(self) -> list[dict]:
+        """Копии стёртого: id, когда, кого (имя), сколько записей. Новые сверху."""
+        import json
+
+        out = []
+        for f in sorted(self._bak.glob("*.json"), reverse=True) if self._bak.is_dir() else []:
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                me = next(e for e in d["entities"] if e["id"] == d["eid"])
+            except (OSError, ValueError, StopIteration, KeyError):
+                continue
+            out.append({"id": f.stem, "at": d.get("at"), "name": me["name"], "kind": me["kind"],
+                        "counts": {k: len(d.get(k) or []) for k in
+                                   ("entities", "channels", "user_links", "journal", "signals", "distinct_pairs")}})
+        return out
+
+    def erased_count(self) -> int:
+        return len(list(self._bak.glob("*.json"))) if self._bak.is_dir() else 0
+
+    def erase_restore(self, bid: str, confirmed: bool = False) -> dict:
+        """Вернуть стёртое из копии. Занято (такой человек или тот же чат уже есть) — ничего не меняем. Вернули — копию
+        убираем: те же строки снова в базе, второй экземпляр данных человека не нужен."""
+        import json
+
+        if not confirmed:
+            raise PermissionError("возвращает человек: подтвердите")
+        f = self._backup_path(bid)
+        d = json.loads(f.read_text(encoding="utf-8"))
+        with self._db() as c:
+            have = {r["id"] for r in c.execute("SELECT id FROM entities")}
+            if any(e["id"] in have for e in d["entities"]):
+                raise ValueError("этот человек уже есть в базе — возвращать нечего")
+            c.execute("BEGIN")
+            try:
+                for e in d["entities"]:
+                    if e.get("merged_into") and e["merged_into"] not in have and e["merged_into"] != d["eid"]:
+                        e = {**e, "merged_into": None}              # главную запись, куда его объединили, уже стёрли
+                    cols = list(e)
+                    c.execute(f"INSERT INTO entities ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                              [e[k] for k in cols])
+                for table in ("channels", "user_links", "journal"):
+                    for r in d[table]:
+                        r = {k: v for k, v in r.items() if not (table != "channels" and k == "n")}
+                        c.execute(f"INSERT INTO {table} ({','.join(r)}) VALUES ({','.join('?' * len(r))})",
+                                  list(r.values()))                # без OR IGNORE: занятый чат — ошибка, а не пропуск
+                for table in self.BY_ENTITY:
+                    for r in d.get(table) or []:
+                        c.execute(f"INSERT OR IGNORE INTO {table} ({','.join(r)}) VALUES ({','.join('?' * len(r))})",
+                                  list(r.values()))
+                for r in d["signals"]:
+                    r = {k: v for k, v in r.items() if k != "n"}
+                    c.execute(f"INSERT OR IGNORE INTO signals ({','.join(r)}) VALUES ({','.join('?' * len(r))})",
+                              list(r.values()))
+                for r in d["distinct_pairs"]:
+                    c.execute("INSERT OR IGNORE INTO distinct_pairs (a, b, at) VALUES (?,?,?)",
+                              (r["a"], r["b"], r["at"]))
+                self._log(c, "erase_restore", d["eid"])
+                c.execute("COMMIT")
+            except sqlite3.IntegrityError as e:
+                c.execute("ROLLBACK")
+                raise ValueError("не получилось вернуть: чат уже привязан к другому человеку") from e
+            except Exception:
+                c.execute("ROLLBACK")
+                raise
+        f.unlink(missing_ok=True)
+        return self.get(d["eid"])
+
+    def erase_purge(self, bid: str, confirmed: bool = False) -> dict:
+        """Стереть копию окончательно: после этого вернуть человека нельзя. Только по нажатию человека."""
+        import json
+
+        if not confirmed:
+            raise PermissionError("стирает человек: подтвердите")
+        f = self._backup_path(bid)
+        eid = json.loads(f.read_text(encoding="utf-8")).get("eid", "")
+        f.unlink()
+        with self._db() as c:
+            self._log(c, "erase_purge", eid)
+        return {"ok": True}
+
     # ---------- импорт по галочкам ----------
     def import_items(self, items: list[dict], confirmed: bool = False) -> dict:
         """Каждому отмеченному чату — свой человек (или привязка к ``entity``). Только после подтверждения человека;
