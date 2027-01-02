@@ -151,8 +151,8 @@ export function open(at) {                            // at — номер ра�
   helpSheet("settings");
   const phone = matchMedia("(max-width: 520px)").matches && !FOCUS;   // T645: кнопки, ушедшие из шапки телефона
   sheet("Настройки", [
-    ...(phone ? [["tasksTop", "Задачи", "tasks"], ["inboxBtn", "Входящие", "bell"], ["hubBtn", "Мессенджер", "chat"]]
-      .filter(([id]) => document.getElementById(id) && !(id === "tasksTop" && document.getElementById(id).hidden))
+    ...(phone ? [["tasksTop", "Задачи", "tasks"], ["inboxBtn", "Входящие", "bell"], ["hubBtn", "Мессенджер", "chat"], ["helpBtn", "Подсказать", "help"]]
+      .filter(([id]) => { const e = document.getElementById(id); return e && !e.hidden && getComputedStyle(e).display === "none"; })   // только ушедшие из шапки (T672)
       .map(([id, label, icon]) => {
         const n = (document.querySelector(`#${id} .bdg:not([hidden]), #${id} b:not([hidden])`)?.textContent || "").trim();   // счётчик с кнопки шапки
         return { label: n ? `${label} · ${n}` : label, icon, run: () => document.getElementById(id).click() };
