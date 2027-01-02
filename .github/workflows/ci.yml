@@ -206,7 +206,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev,browser]"
       # 19.12: браузеры Playwright — из кэша (ключ — файл зависимостей), без повторной загрузки на каждый прогон
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
