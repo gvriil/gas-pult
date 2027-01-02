@@ -114,7 +114,8 @@ def test_find_visible_for_any_nonempty_list_t679():
     assert "const FIND_FROM = 1;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
     assert ".tsk-find[hidden] { display: none; }" in TASKS
     assert 'sh.querySelector("#tskNew").focus()' not in TASKS       # T679: курсор сам в «Добавить» не прыгает
-    assert 'if (!keep) { const h = sh.querySelector("h3"); h.tabIndex = -1;' in TASKS
+    assert 'else { const h = sh.querySelector("h3"); h.tabIndex = -1; h.focus(' in TASKS  # телефон: заголовок
+    assert 'if (pc && fd && !fd.hidden) fd.focus(' in TASKS  # T799: ПК — в поиск
     assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
     assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44
 
