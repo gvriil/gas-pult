@@ -20,6 +20,7 @@
 """
 
 import contextlib
+import shutil
 import time
 import urllib.parse
 
@@ -45,7 +46,7 @@ from gas_pult.botparts.base import StartScreen
 from gas_pult.commands import in_space
 from gas_pult.panel.sessions import find_auth
 from gas_pult.routes.projects import list_sig, tasks_info
-from gas_pult.uploads import MAX_BODY, mark_bare, upload_log
+from gas_pult.uploads import MAX_FILE, mark_bare, upload_log
 
 
 def sessions_list(self, q: dict):
@@ -228,8 +229,12 @@ def upload(self):
         return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner(),
                                      **({"space": space} if space else {}))}
     n = int(self.headers.get("Content-Length", 0))
-    if n > MAX_BODY:
-        raise ValueError("слишком большой запрос")
+    if n <= 0:
+        raise ValueError("файл пустой: перетащите запись сначала на рабочий стол, потом сюда")
+    if n > MAX_FILE:
+        raise ValueError("файл больше 2 ГБ")
+    if n > 50 << 20 and n > shutil.disk_usage(panel.cfg.data).free - (1 << 30):
+        raise ValueError("на сервере не хватает места для такого файла")
     t0 = time.monotonic()
     out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner(),
                                 **({"space": space} if space else {}))}

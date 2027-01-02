@@ -5233,9 +5233,18 @@ for (const id of ["fCam", "fPhoto", "fFile"]) $(id).onchange = (e) => {
   const raw = id === "fFile";                          // фото — сжимаем сами (Gemini №9: «сжимать автоматически»)
   [...e.target.files].forEach((f) => upload(f, raw)); e.target.value = "";
 };
+const UP_MAX = 2 * 1024 * 1024 * 1024;               // как MAX_FILE на сервере: запись встречи на несколько часов — потоком, с процентами (T800)
+const mb = (n) => n >= 1e9 ? (n / 1e9).toFixed(1).replace(".", ",") + " ГБ" : Math.max(1, Math.round(n / 1e6)) + " МБ";
+function uploadRefusal(f) {                          // причина отказа до загрузки или ""; тост отказа не затирается «Загружаю…»
+  const nm = `«${f.name || "файл"}»`;
+  if (f.size > UP_MAX) return `${nm} — ${mb(f.size)}, это больше 2 ГБ. Разрежьте запись на части или сожмите звук`;
+  if (!f.size) return `${nm} пустой (0 байт): Диктофон не отдал запись. Перетащите её сначала на рабочий стол, потом сюда`;
+  return "";
+}
 async function upload(f, raw = false) {
-  if (f.size > 50 * 1024 * 1024) return toast(`«${f.name}» больше 50 МБ`, 4000);
-  const item = { name: f.name || "photo.jpg", path: null, pct: 0 }; files.push(item); renderFiles();
+  const why = uploadRefusal(f); if (why) return toast(why, 9000);
+  try { await f.slice(0, 1).arrayBuffer(); } catch (e) { return toast(`«${f.name || "файл"}» не читается. Если это запись из Диктофона — скачайте её из iCloud и перетащите снова`, 9000); }
+  const item = { name: f.name || "photo.jpg", path: null, pct: 0, size: f.size }; files.push(item); renderFiles();
   item.done = (async () => {
     try {
       if (cur()?.space) { item.path = (await sfPut(current, f, item.name)).name; return; }   // пространство — её папка
@@ -5250,7 +5259,7 @@ async function upload(f, raw = false) {
 }
 function renderFiles() {
   $("attach").hidden = !files.length;
-  $("attach").innerHTML = files.map((f, i) => `<span>${ic(f.path ? "file" : "wait", "s16")}<em>${esc(f.name)}${f.path ? "" : ` · ${f.pct || 0} %`}</em><button data-rmf="${i}" aria-label="Убрать">${ic("x", "s16")}</button></span>`).join("");
+  $("attach").innerHTML = files.map((f, i) => `<span>${ic(f.path ? "file" : "wait", "s16")}<em>${esc(f.name)}${f.path ? "" : ` · ${f.pct || 0} %${f.size > 5e7 ? " из " + mb(f.size) : ""}`}</em><button data-rmf="${i}" aria-label="Убрать">${ic("x", "s16")}</button></span>`).join("");
   sync(); padDock();
 }
 $("attach").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { files.splice(+b.dataset.rmf, 1); renderFiles(); } };
