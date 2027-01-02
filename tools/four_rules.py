@@ -67,16 +67,42 @@ def parse(p: Path):
 
 
 def check_sizes(root: Path) -> dict:
-    big = []
+    """Храповик размера: файл из ``tools/size_ratchet.json`` не растёт, новый файл > MAX_LINES — ОШИБКА.
+
+    Список — текущие размеры «как есть»; файл стал короче — снизьте число в списке (``--write-sizes``) или
+    уберите его, когда он ≤ MAX_LINES: так долг только уменьшается."""
+    name = f"файлы Python ≤ {MAX_LINES} строк (храповик)"
+    try:
+        known = json.loads((root / "tools/size_ratchet.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return item(1, name, ERR, "tools/size_ratchet.json", [f"не читается: {e}"])
+    big, bad = [], []
+    for p in py_files(root):
+        n = sum(1 for _ in p.open(encoding="utf-8", errors="replace"))
+        path = rel(root, p)
+        if n > MAX_LINES:
+            big.append((n, path))
+            if path not in known:
+                bad.append(f"{path}: {n} — новый файл длиннее {MAX_LINES} строк, разбейте")
+            elif n > known[path]:
+                bad.append(f"{path}: {n} > {known[path]} — файл из списка вырос, вынесите лишнее в модуль")
+    big.sort(reverse=True)
+    if bad:
+        return item(1, name, ERR, "tools/size_ratchet.json", bad)
+    if not big:
+        return item(1, name, OK, "src/gas_pult")
+    return item(1, name, WARN, "docs/MONOLITH-PLAN.md", [f"{path}: {n}" for n, path in big])
+
+
+def write_sizes(root: Path = ROOT) -> None:
+    """Пересчитать список храповика: только файлы > MAX_LINES, текущие размеры (вручную, когда файлы стали короче)."""
+    sizes = {}
     for p in py_files(root):
         n = sum(1 for _ in p.open(encoding="utf-8", errors="replace"))
         if n > MAX_LINES:
-            big.append((n, rel(root, p)))
-    big.sort(reverse=True)
-    if not big:
-        return item(1, f"файлы Python ≤ {MAX_LINES} строк", OK, "src/gas_pult")
-    return item(1, f"файлы Python ≤ {MAX_LINES} строк", WARN, "docs/MONOLITH-PLAN.md",
-                [f"{path}: {n}" for n, path in big])
+            sizes[rel(root, p)] = n
+    text = json.dumps(sizes, ensure_ascii=False, indent=1) + "\n"
+    (root / "tools/size_ratchet.json").write_text(text, encoding="utf-8")
 
 
 def writes_outside_store(root: Path) -> list[str]:
@@ -288,8 +314,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Проверка 4 правил (docs/FOUR-RULES.md)")
     ap.add_argument("--json", action="store_true", help="JSON для ночной проверки")
     ap.add_argument("--no-tests", action="store_true", help="не запускать pytest")
+    ap.add_argument("--write-sizes", action="store_true", help="пересчитать tools/size_ratchet.json (размеры упали)")
     ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    if a.write_sizes:
+        write_sizes(a.root.resolve())
+        return 0
     rep = report(collect(a.root.resolve(), not a.no_tests))
     if a.json:
         print(json.dumps(rep, ensure_ascii=False, indent=1))
