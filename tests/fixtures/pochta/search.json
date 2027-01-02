@@ -1,0 +1,3 @@
+[{"_source": "по спецификации otpravka.pochta.ru/specification (shipment/search), поля order-num, index-to, region-to, place-to, mass — не проверены; данные выдуманные",
+  "barcode": "80000000000001", "order-num": "ТЕСТ-17", "batch-name": "1", "index-to": "190000",
+  "region-to": "г Санкт-Петербург", "place-to": "Санкт-Петербург", "mass": 450, "arrival-date": "2026-11-20T10:00:00.000Z"}]
