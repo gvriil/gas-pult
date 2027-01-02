@@ -24,8 +24,9 @@ function named(f) {                                      // скриншот и�
 
 function take(list) {
   if (!list.length) return false;
+  const ok = list.filter((f) => !uploadRefusal(f));                        // отказ уже показан в upload(); «Загружаю…» его не затирает
   for (const f of list) upload(named(f), !f.type.startsWith("image/"));   // фото — сжать, документ — как есть
-  toast(list.length === 1 ? `Загружаю «${list[0].name || "снимок"}»` : `Загружаю файлов: ${list.length}`);
+  if (ok.length) toast(ok.length === 1 ? `Загружаю «${ok[0].name || "снимок"}» — ход виден над полем ввода` : `Загружаю файлов: ${ok.length}`);
   return true;
 }
 
