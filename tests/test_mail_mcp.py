@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+from email.utils import formatdate
 from pathlib import Path
 from typing import ClassVar
 
@@ -608,7 +609,7 @@ def test_scan_writes_delivery_into_done(env, monkeypatch):
     quiet = {**res, "message_id": "<quiet@example.ru>"}
     (d / "ffffffffffff.done").write_text(json.dumps({"result": json.dumps(quiet)}))
     IMAP.box["INBOX"].append({"uid": 800, "flags": [], "raw": f"From: MAILER-DAEMON@x\nSubject: Undelivered\n"
-                              f"References: {mid}\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nrejected: {mid}"})
+                              f"References: {mid}\nDate: {formatdate(time.time() - 3600, True)}\n\nrejected: {mid}"})
     out = send_watch.scan(now=time.time())
     dv = json.loads((d / "eeeeeeeeeeee.done").read_text())["delivery"]
     assert dv["state"] == "возврат" and "Undelivered" in dv["subject"] and out == ["eeeeeeeeeeee → возврат"]
