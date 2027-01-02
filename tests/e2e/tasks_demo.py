@@ -54,8 +54,9 @@ def run(base: str):
             assert pg.locator(".sheet .tsk-g[data-fold=done]").count() == 1
             assert pg.locator(".sheet .tsk-c.t-over").count() == 1 and "просрочено" in pg.inner_text(".sheet")
             assert pg.locator(".sheet .tsk-add #tskNew").count() == 1                 # «Добавить задачу» — сверху
-            on_h3 = pg.evaluate("document.activeElement.matches('.sheet[data-tasks] h3')")
-            assert on_h3, f"{where}: T679 — фокус на заголовке шторки"
+            pc = pg.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches")   # T799: мышь — в поиск
+            want = "#tskFind" if pc else ".sheet[data-tasks] h3"
+            assert pg.evaluate(f"document.activeElement.matches({want!r})"), f"{where}: T679/T799 — фокус на {want}"
             assert pg.locator("#tskFind").is_visible(), f"{where}: T679 — поиск виден"
             # провалиться: команда → её чат и карточка; «Выполнить» → итог
             pg.locator(".sheet .tsk-c", has_text="Перезапустить панель после выкладки").locator(".tsk-b").click()

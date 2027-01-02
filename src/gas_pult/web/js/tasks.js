@@ -25,8 +25,24 @@ async function tasksLoad() {
 // Название чата задачи — по смыслу (как в панели), не служебное имя окна tmux («tgi-0904»): сервер отдаёт имя окна
 const chatName = (t) => { const s = sessions.find((x) => x.id === t.chat_now); return (s && (s.title || s.name)) || t.chat_title || t.chat_name || ""; };
 async function tasksOpen() {
-  try { await tasksLoad(); } catch (e) { return toast(errText(e, tr("Задачи не загрузились", "Tasks did not load")), 7000, { label: tr("Повторить", "Retry"), run: tasksOpen }); }
+  try { await tasksLoad(); } catch (e) { return tasksFail(e); }
   tasksSheet();
+}
+// Сбой загрузки (T790): окно «Задачи» открывается всё равно — причина и «Повторить» остаются на экране, не пропадают через 7 с.
+function tasksFail(e) {
+  styles();
+  document.querySelector(".sheet-bg [data-tasks-fail]")?.closest(".sheet-bg")?.remove();
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
+  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="${tr("Задачи", "Tasks")}" data-tasks-fail="1"><h3>${tr("Задачи", "Tasks")}</h3>
+    <div class="result bad">${ic("warn")}<span>${esc(errText(e, tr("Задачи не загрузились", "Tasks did not load")))}</span></div>
+    <button type="button" class="btn" id="tskRetry" style="margin-top:10px">${tr("Повторить", "Retry")}</button>
+    <button class="cancel" data-close>${tr("Закрыть", "Close")}</button></div>`;
+  bg.addEventListener("click", (ev) => { if (ev.target === bg || ev.target.closest("[data-close]")) bg.remove(); });
+  document.body.append(bg);
+  bg.querySelector("#tskRetry").onclick = (ev) => busy(ev.currentTarget, "…", async () => {
+    try { await tasksLoad(); } catch (err) { return tasksFail(err); }
+    bg.remove(); tasksSheet();
+  });
 }
 
 // Группы (владелец 21.11, ориентир — Things, Todoist, Linear): «Срочно», «Сегодня», «Позже», «Сделано» (свёрнуто).
@@ -303,7 +319,11 @@ function tasksSheet(keep) {
     if (c) { c.classList.add("just"); setTimeout(() => c.classList.remove("just"), 2400);
       if (c.offsetTop < sh.scrollTop || c.offsetTop > sh.scrollTop + sh.clientHeight - 40) c.scrollIntoView({ block: "center" }); }
   }
-  if (!keep) { const h = sh.querySelector("h3"); h.tabIndex = -1; h.focus({ preventScroll: true }); }   // T679: фокус — на заголовок шторки (диктор объявит, Tab не уходит за шторку)
+  if (!keep) {                                         // T679: на телефоне фокус — на заголовок шторки (клавиатура не выпрыгивает, диктор объявит, Tab не уходит за шторку)
+    const fd = sh.querySelector("#tskFind"), pc = matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (pc && fd && !fd.hidden) fd.focus({ preventScroll: true });   // T799: на компьютере — сразу в поиск: набирать можно без клика
+    else { const h = sh.querySelector("h3"); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
 }
 // «Добавить задачу» сверху: одна строка + Enter, срок — по желанию. Открыт чат — задача привязана к нему.
 async function taskQuick(bg) {

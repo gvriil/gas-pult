@@ -81,6 +81,7 @@ const toInbox = () => { document.querySelectorAll(".sheet-bg").forEach((x) => x.
 
 export async function open() {
   const cc = await part("connectcard");
+  const hum = (e) => (e?.net || e?.name === "TimeoutError" ? errText(e) : cc.human(e.message));   // T793: обрыв связи — «Нет связи…», не сырой текст
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] }, dig = null;
   const bg = sSheet(hv("int.messengers"), tr("Входящие", "Inbox"), `<div id="ibBox"><div class="ib-empty">${tr("Загружаю…", "Loading…")}</div></div>`, () => {}, tr("Свернуть", "Minimize"));
   const box = bg.querySelector("#ibBox");
@@ -107,7 +108,7 @@ export async function open() {
       else { data = await api("/api/inbox?limit=50" + (ch ? "&channel=" + encodeURIComponent(ch) : "")); total = data.total || 0; badge(); }
       paint();
     } catch (e) {                                   // T441: обрыв связи — это не «сообщений нет»: причина и «Повторить»
-      box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div><button type="button" class="btn ghost" id="ibRetry" style="margin-top:10px">${tr("Повторить", "Retry")}</button>`;
+      box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(hum(e))}</span></div><button type="button" class="btn ghost" id="ibRetry" style="margin-top:10px">${tr("Повторить", "Retry")}</button>`;
       box.querySelector("#ibRetry").onclick = () => { box.innerHTML = `<div class="ib-empty">${tr("Загружаю…", "Loading…")}</div>`; load(); };
     }
   };
@@ -127,7 +128,7 @@ export async function open() {
       toast(r.again ? tr("Уже отправлено", "Already sent") : tr("Отправлено", "Sent"), 4000); done?.(); loadReplies();
     } catch (err) {
       if (errBox) errBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(sendErr(err, tr("Не отправилось", "Not sent")) + " " + tr("Текст сохранён — нажмите «Да» ещё раз.", "The text is saved — press “Yes” again."))}</span></div>`;
-      else toast(cc.human(err.message), 5000);
+      else toast(hum(err), 5000);
       loadReplies();
     }
   };
@@ -154,7 +155,7 @@ export async function open() {
           try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t, toInbox); }
           catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); }
         };
-      } catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
+      } catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(hum(err))}</span></div>`; }
     });
     sh.querySelector("#ibRead").onclick = () => busy(sh.querySelector("#ibRead"), "…", async () => { await api("/api/inbox/read", { ids: [x.id] }); sh.remove(); load(); });
     sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, tr("Готовлю…", "Preparing…"), async () => {
@@ -166,7 +167,7 @@ export async function open() {
         toast(LT("ib.ready", "Ответ готов. Нажмите «Да» в блоке «Ждут вашего Да» — и он уйдёт"), 5000);
         if (typeof fullYesLoad === "function") fullYesLoad(true); if (typeof sYesLoad === "function") sYesLoad();
       }
-      catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
+      catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(hum(err))}</span></div>`; }
     }));
   };
   box.addEventListener("click", (e) => {
@@ -176,7 +177,7 @@ export async function open() {
     const rl = e.target.closest("[data-relogin]"); if (rl) return busy(rl, "…", async () => { try { await (await part("messengers")).relogin(rl.dataset.relogin); } catch (er) { toast(cc.human(er.message), 4000); } });
     const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; return load(); }
     const c = e.target.closest("[data-ch]"); if (c) { ch = c.dataset.ch; return load(); }
-    if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(cc.human(err.message), 4000));
+    if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(hum(err), 4000));
     const mkb = e.target.closest("[data-mk]");
     if (mkb) return busy(mkb, "…", async () => {                      // T574: задача из строки одним нажатием, «Открыть задачу» — вторым
       try {
@@ -184,7 +185,7 @@ export async function open() {
         mkb.textContent = tr("Открыть задачу", "Open the task"); mkb.removeAttribute("data-mk");
         mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t, toInbox); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
         toast(t.dup ? tr("Задача уже есть", "The task already exists") : tr("Задача создана", "Task created"), 2500);
-      } catch (err) { toast(cc.human(err.message), 4000); }
+      } catch (err) { toast(hum(err), 4000); }
     });
     const r = e.target.closest(".ib-row[data-id]"); if (r) { const x = data.items.find((i) => i.id === r.dataset.id); if (x) card(x); }
   });
