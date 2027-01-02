@@ -400,6 +400,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .bubble { border-radius: var(--radius-lg); padding: 10px 13px; overflow-wrap: anywhere; }
   .chat .me { display: flex; flex-direction: column; align-items: flex-end; }
   .chat .me .bubble { background: var(--bg-subtle); border-radius: 22px 22px 6px 22px; max-width: 85%; white-space: pre-wrap; }
+  .chat .me .bubble.md { white-space: normal; } .chat .me .bubble.md p { white-space: pre-wrap; }   /* перевод строки между тегами Markdown — не пустая строка (жучок 8ee02322) */
   .chat .ai .bubble { background: transparent; padding: 2px 2px 0; }            /* ответ — текстом во всю ширину */
   .chat .msg { margin-bottom: 20px; }
   /* Живая строка статуса под последним сообщением (activity.py): одна строка постоянной высоты — на телефоне не прыгает,
