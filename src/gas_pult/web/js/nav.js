@@ -21,7 +21,7 @@ function navRow(s, sub, grp) {
     + `<span class="sdot ${st.cls}" title="${esc(st.label)}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew" title="Новый ответ"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
 }
 function navProj(p, list, open, grp) {
-  const n = p.waiting ? p.waiting + " ждут" : String(p.chats || list.length || "");   // число чатов — то же, что на карточке проекта (T351)
+  const n = p.waiting ? p.waiting + (p.waiting % 10 === 1 && p.waiting % 100 !== 11 ? " ждёт" : " ждут") : String(p.chats || list.length || "");   // число чатов — то же, что на карточке проекта (T351)
   const add = meta?.role !== "viewer" ? `<button class="nb nadd" type="button" data-nnew aria-label="Новый чат в проекте" title="Новый чат в проекте">${ic("plus")}</button>` : "";
   return `<div class="nrow proj${p.pinned ? " pinned" : ""}" data-np="${esc(p.id)}"${og(grp || "proj", "P" + p.id)} role="listitem" tabindex="0" aria-expanded="${open}" title="${esc(p.name)}">${ic("chevron", "nchev")}<span class="nm">${esc(p.name)}</span><span class="tm">${esc(n)}</span>${add}${navBtns(p, canPin(p))}</div>`
     + (open ? ordBy("p:" + p.id, list, skey).map((s) => navRow(s, true, "p:" + p.id)).join("") + `<div class="nrow sub all" data-nall="${esc(p.id)}" role="listitem" tabindex="0"><span class="nm">Все чаты проекта${p.chats ? " · " + p.chats : ""}</span></div>` : "");

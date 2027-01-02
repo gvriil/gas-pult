@@ -11,4 +11,4 @@ def test_top_bar_frees_title_on_phone_screens_t483():
 
 def test_failed_connection_explains_what_to_do_t485():
     js = (WEB / "js" / "connections.js").read_text(encoding="utf-8")
-    assert "data-why" in js and "нажмите «Проверить все»" in js and "Нужно войти заново" in js
+    assert "data-why" in js and "нажмите «Проверить»" in js and "Нужно войти заново" in js

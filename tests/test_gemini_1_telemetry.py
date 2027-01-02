@@ -27,7 +27,8 @@ def test_integrations_quiet_for_user():
 
 
 def test_home_quiet_for_user():                                         # №4
-    assert '${dev() ? `<span class="chip s-running"><b>${n("busy")}</b> работают</span>' in PAGE
+    assert ('${dev() ? `<span class="chip s-running"><b>${n("busy")}</b> '
+            '${vb(n("busy"), "работает", "работают")}</span>') in PAGE
     assert '${isNew(s) && dev() ? \'<span class="chip new">новый ответ</span>\' : ""}' in PAGE
     assert '${dev() ? schedChip(s) : ""}' in PAGE and '${isNew(s) ? " unread" : ""}' in PAGE
     assert "body.split .card .reply { width: fit-content;" in PAGE

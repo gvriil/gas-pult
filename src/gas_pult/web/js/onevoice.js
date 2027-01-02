@@ -8,7 +8,12 @@ const zone = () => (typeof effTz === "function" ? effTz() : "") || Intl.DateTime
 let bg = null, card = null;
 
 const close = () => { document.removeEventListener("keydown", esc1); if (vs?.where === MIC) voiceCancel(vs); bg?.remove(); bg = card = null; };
-const esc1 = (e) => { if (e.key === "Escape" && bg) close(); };
+const esc1 = (e) => {
+  if (e.key !== "Escape" || !bg) return;
+  const over = [...document.querySelectorAll("body > .sheet-bg, body > .pal-bg, body > .pop")].at(-1);   // сверху другое окно («? Подсказать») — Esc его, не карточку (T783)
+  if (over && over !== bg) return;
+  close();
+};
 // Диктовка ядра пишет в поле #ovText; «➤» в строке записи и вторая половина нажатия большой кнопки — сразу разбор
 const MIC = { inp: "ovText", hide: [], after: "ovText", liveHide: [], liveAfter: "ovText", send: () => make() };
 
@@ -21,7 +26,7 @@ export function init() {
     if (b) return;
     b = document.createElement("button"); b.id = "oneMic"; b.type = "button";
     b.setAttribute("aria-label", "Сказать: поручение, напоминание или вопрос"); b.title = "Сказать"; b.innerHTML = ic("mic");
-    b.onclick = () => open(true); document.body.append(b);
+    b.onclick = () => open(false); document.body.append(b);   // T785: шторка открывается без записи — сначала заголовок, запись по кнопке внутри
     hideOnScroll(b);
   };
   go(); setTimeout(go, 3000);                                 // роль приходит с /api/meta — может быть позже

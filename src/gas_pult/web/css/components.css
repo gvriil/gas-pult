@@ -337,6 +337,8 @@
   border-radius: var(--radius-sm);
   font-size: calc(14px * var(--fz, 1));
 }
+@media (pointer: coarse) { .pop button { min-height: 44px; } }   /* палец: 44 px, и components.css не сбрасывает правило ядра (T782) */
+.pop button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .pop button .i {
   width: 18px;
   height: 18px;

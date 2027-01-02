@@ -246,7 +246,7 @@ export async function init() {
     const t = e.target.closest("[data-toinput]"), c = e.target.closest("[data-pcopy]"), id = t?.dataset.toinput || c?.dataset.pcopy;
     const p = id && pending.find((x) => x.id === id);
     if (!p) return;
-    if (c) return navigator.clipboard?.writeText(p.text).then(() => toast("Скопировано"), () => toast("Не скопировалось — выделите текст сообщения"));
+    if (c) return void (typeof copyText === "function" ? copyText(p.text, "Скопировано") : navigator.clipboard?.writeText(p.text).then(() => toast("Скопировано"), () => toast("Не скопировалось — выделите текст сообщения")));
     $("input").value = $("input").value.trim() ? $("input").value + "\n\n" + p.text : p.text;
     pending = pending.filter((x) => x !== p); grow(); draftSave(); persist(); renderChat(false); $("input").focus();
   });
